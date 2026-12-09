@@ -1,0 +1,69 @@
+---
+name: onekvm-extension-debug
+description: Install, run and debug a OneKVM extension on a development device over SSH - deploy an unsigned IPK, call methods, read logs, check health and screen App registration, and clean up. Use when testing an extension build on hardware or diagnosing a failing method, page, service or screen App.
+---
+
+# Debug a OneKVM extension on a device
+
+Paths are relative to the devkit root (the checkout with `tools/onekvm-ext`).
+The full guide is `docs/debugging.md`. `<dest>` is an SSH destination such
+as `root@<device IP>`; add `-p`/`-i` after the subcommand when needed.
+
+## Before you start
+
+- The user's SSH public key must be in the web UI under
+  **Advanced settings → Services → SSH settings → Allowed SSH public keys**.
+  Check with `ssh <dest> onekvm-extension list`.
+- Only use a device the user designated for testing.
+- Build the IPK for the device's architecture first
+  (`onekvm-extension-environment` skill).
+
+## Loop
+
+```sh
+tools/onekvm-ext deploy <dest> <ipk>                  # install unsigned build and enable
+tools/onekvm-ext status <dest> <id>                   # version, enabled, health
+tools/onekvm-ext invoke <dest> <id> <method> '<json>' # call like the web page
+tools/onekvm-ext logs <dest> <id> -n 200              # unit and host journal
+tools/onekvm-ext screen <dest>                        # screen App registration and faults
+```
+
+`deploy` creates `/run/onekvm/allow-unsigned-extension-packages`, runs
+`onekvm-extension install-local --enable-after-install=true` and removes the
+file again, even on failure.
+
+After a new install: methods use the new program immediately, services are
+restarted by the host, the web page needs to be left and reopened, the screen
+App needs to be reopened from the App list.
+
+## Diagnose
+
+| Symptom | Check |
+| --- | --- |
+| Install rejected | Architecture matches the device; unsigned marker present (use `deploy`) |
+| `decode method response` | Program must print exactly one JSON value on stdout; diagnostics to stderr |
+| Method timeout | Default 10 s, max 30 s; long work belongs in a service |
+| Unavailable while disabled | Enable it or set `available_when_disabled` |
+| Permission or write errors | Only `$ONEKVM_EXTENSION_DATA` is writable; installed files are read-only |
+| Killed process | `resource_limits` too small; look for OOM in `logs` |
+| App not on screen | `tools/onekvm-ext screen` errors; extension enabled; icon.bin and bundle installed |
+| `?` glyphs on screen | Add characters to `screen-app/src/glyphs.txt` or source literals |
+
+Reproduce a method outside the host on the device:
+`printf '{}' | ONEKVM_EXTENSION_DATA=/tmp/d ONEKVM_EXTENSION_CONFIG=/tmp/c /data/onekvm/apps/<id>/<version>/bin/<prog> <args>`.
+
+Useful device commands: `onekvm-extension detail|health|restart <id>`,
+`echo '{"settings":{…}}' | onekvm-extension configure <id>`,
+`systemctl list-units 'onekvm-extension-<id>*'`,
+`journalctl -u 'onekvm-extension-<id>*' -f`.
+
+For the screen use the web UI: **Screen display → Remote display** (live
+screen with touch and knob input) and **Screen display → Developer**
+(component tree, console, eval, pause/step).
+
+## Finish
+
+Remove test installs the user did not ask to keep:
+`ssh <dest> onekvm-extension remove <id>` (keeps data) or `purge <id>`.
+Make sure the marker file is gone. Do not reboot, change the kernel,
+partitions or boot loader unless the user asked for it.

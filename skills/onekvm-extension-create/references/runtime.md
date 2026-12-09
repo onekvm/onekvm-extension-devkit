@@ -2,6 +2,8 @@
 
 ## Select a runtime model
 
+- Use command methods when the page, the screen App or the API only needs
+  short calls; no resident process, entrypoint or healthcheck is required.
 - Use static HTML when Core only serves packaged browser assets.
 - Use a host-rendered layout for ordinary settings forms.
 - Use a legacy service for one process with simple lifecycle needs.
@@ -9,6 +11,18 @@
 - Use `kind: protocol` only for a network protocol consuming OneKVM media.
 
 Prefer the simpler model. Do not add a controller solely to render settings.
+
+## Command methods
+
+Each `methods[]` entry with `command` runs a packaged program per call. The
+host validates the request against `args` (`string`, `integer`, `number`,
+`boolean`; required before optional; `secret` only for strings), appends
+non-secret values to `command` in declaration order, writes the full request
+JSON to stdin and returns the single JSON value printed on stdout. Read stdin,
+log to stderr, stay within 1 MiB in and out. Timeout defaults to 10 s, 1–30 s
+when set. Set `writes_userdata: true` for methods that change the data
+directory. Settings are in `$ONEKVM_EXTENSION_CONFIG/config.json`, writable
+state below `$ONEKVM_EXTENSION_DATA`.
 
 ## UI renderers
 
@@ -22,7 +36,7 @@ bundle a second Vue or Naive UI runtime in a Vue view. The page host supplies:
 
 - reactive `extension` state and `getStatus()`;
 - versioned `assetURL(path)`;
-- `invoke(method, payload)` for declared controller methods;
+- `invoke(method, payload)` for declared methods;
 - `registerSettings(adapter)` and `saveSettings()`.
 
 Use `runtime.i18n.createMessages()` or `createTranslator()` with `default`,
