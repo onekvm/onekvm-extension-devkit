@@ -6,9 +6,9 @@
   const { computed, defineComponent, h, onBeforeUnmount, onMounted, ref } = runtime.vue
   const { NAlert, NButton, NInputNumber } = runtime.naive
   const labels = runtime.i18n.createMessages({
-    default: { description: 'Count here or on the device screen.', count: 'Count', step: 'Step', add: 'Add', reset: 'Reset', refresh: 'Refresh' },
-    zh: { description: '在这里或设备屏幕上计数。', count: '计数', step: '步长', add: '增加', reset: '清零', refresh: '刷新' },
-    'zh-TW': { description: '在這裡或裝置螢幕上計數。', count: '計數', step: '步長', add: '增加', reset: '歸零', refresh: '重新整理' },
+    default: { description: '__PAGE_DESCRIPTION__', count: 'Count', step: 'Step', add: 'Add', reset: 'Reset', refresh: 'Refresh' },
+    zh: { description: '__PAGE_DESCRIPTION_ZH__', count: '计数', step: '步长', add: '增加', reset: '清零', refresh: '刷新' },
+    'zh-TW': { description: '__PAGE_DESCRIPTION_ZH_TW__', count: '計數', step: '步長', add: '增加', reset: '歸零', refresh: '重新整理' },
   })
 
   const Page = defineComponent({

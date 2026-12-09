@@ -22,7 +22,7 @@ const CONFIG: AppConfig = {
 export default function App() {
   const text = useMessages();
   const common = useI18n(); // Shared messages such as "Failed. Try again."
-  const screen = screenSize(); // 240×240 or 320×172 depending on the device
+  const screen = screenSize(); // For example 320×172 (Pro Desk), 284×240 (Go), 240×240 (PicoKVM)
   const counter = useExtension(CONFIG); // Reads "status" on entry and after each change
   const backIndex = CONFIG.actions.length;
   const back = () => device()?.set?.("launch", "launcher");

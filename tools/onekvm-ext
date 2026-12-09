@@ -33,6 +33,17 @@ LOCAL_LOCK = "kas/components-local.lock"
 LAYER_SERIES = "wrynose"
 
 
+# Extension and page descriptions (English, Simplified, Traditional Chinese),
+# by whether the extension has a screen App.
+DESCRIPTIONS = {
+    True: {"manifest": ("Count from the web page and the device screen.", "在网页和设备屏幕上计数。",
+                        "在網頁和裝置螢幕上計數。"),
+           "page": ("Count here or on the device screen.", "在这里或设备屏幕上计数。", "在這裡或裝置螢幕上計數。")},
+    False: {"manifest": ("Count from the web page.", "在网页上计数。", "在網頁上計數。"),
+            "page": ("Count with the buttons below.", "使用下方按钮计数。", "使用下方按鈕計數。")},
+}
+
+
 def fail(message: str) -> None:
     print(f"onekvm-ext: {message}", file=sys.stderr)
     sys.exit(1)
@@ -80,9 +91,9 @@ def build_manifest(options: argparse.Namespace) -> dict:
         "manifest_version": 1,
         "id": options.id,
         "i18n": {
-            "default": {"name": name, "description": "Count from the web page and the device screen."},
-            "zh": {"name": options.name_zh, "description": "在网页和设备屏幕上计数。"},
-            "zh-TW": {"name": options.name_zh_tw, "description": "在網頁和裝置螢幕上計數。"},
+            "default": {"name": name, "description": DESCRIPTIONS[options.screen_app]["manifest"][0]},
+            "zh": {"name": options.name_zh, "description": DESCRIPTIONS[options.screen_app]["manifest"][1]},
+            "zh-TW": {"name": options.name_zh_tw, "description": DESCRIPTIONS[options.screen_app]["manifest"][2]},
         },
         "version": "@VERSION@",
         "api_version": 2,
@@ -318,8 +329,8 @@ def command_new(options: argparse.Namespace) -> None:
         options.id = re.sub(r"^onekvm-extension-", "", repository)
     if not ID_PATTERN.match(options.id):
         fail(f"invalid extension ID {options.id!r}: use 2-63 lowercase letters, digits or '-'")
-    if target.exists() and any(target.iterdir()):
-        fail(f"{target} already exists and is not empty")
+    if target.exists() and (not target.is_dir() or any(target.iterdir())):
+        fail(f"{target} already exists and is not an empty directory")
     options.name = options.name or title_case(options.id)
     options.name_zh = options.name_zh or options.name
     options.name_zh_tw = options.name_zh_tw or options.name_zh
@@ -330,9 +341,11 @@ def command_new(options: argparse.Namespace) -> None:
         "__NAME_ZH__": options.name_zh,
         "__NAME_ZH_TW__": options.name_zh_tw,
     }
+    page = DESCRIPTIONS[options.screen_app]["page"]
     for text in values.values():
-        if '"' in text or "\\" in text:
-            fail("names cannot contain quotes or backslashes")
+        if '"' in text or "\\" in text or any(ord(character) < 32 or ord(character) == 127 for character in text):
+            fail("names cannot contain quotes, backslashes or control characters")
+    values.update(zip(("__PAGE_DESCRIPTION__", "__PAGE_DESCRIPTION_ZH__", "__PAGE_DESCRIPTION_ZH_TW__"), page))
 
     files: dict[str, bytes] = {}
     author = options.author or "the authors"
@@ -421,7 +434,10 @@ def command_check(options: argparse.Namespace) -> None:
         messages = "".join(path.read_text(errors="replace") for path in (directory / "screen-app/src").rglob("*.ts*"))
         for item in screen_apps:
             data = item.get("data", {}) if isinstance(item.get("data"), dict) else {}
-            titles = [data.get("title", "")] + [value for value in data.get("i18n", {}).values() if isinstance(value, str)]
+            translations = data.get("i18n", {}) if isinstance(data.get("i18n"), dict) else {}
+            titles = [data.get("title", "")] + [
+                value if isinstance(value, str) else value.get("title", "")
+                for value in translations.values() if isinstance(value, (str, dict))]
             for title in titles:
                 if title and title not in messages:
                     problems.append(f"screen title {title!r} is not in screen-app/src: the launcher has no glyphs for it")
@@ -476,7 +492,8 @@ def command_register(options: argparse.Namespace) -> None:
         commit = "0" * 40
         print("note: the repository has no commit yet; build it with ONEKVM_DEBUG_WORKTREES", file=sys.stderr)
     line = f"{key}|{repository}|file:///sources/{repository}|{commit}|oe-recipes|{names}"
-    lock = distro / LOCAL_LOCK
+    # The distro reads the same variable (make config show prints it).
+    lock = Path(options.lock or os.environ.get("ONEKVM_LOCAL_COMPONENT_LOCK") or distro / LOCAL_LOCK)
     kept = []
     if lock.is_file():
         for existing in lock.read_text().splitlines():
@@ -574,8 +591,9 @@ def command_deploy(options: argparse.Namespace) -> None:
                f"onekvm-extension status {shlex.quote(ident)}")
     remote = f"set -e; {install}"
     if options.unsigned:
-        remote = (f"set -e; install -m 0600 /dev/null {marker}; "
-                  f"trap 'rm -f {marker}' EXIT; {install}")
+        # Keep a marker that an administrator created for other uploads.
+        remote = (f"set -e; created=; trap '[ -z \"$created\" ] || rm -f {marker}' EXIT; "
+                  f"if [ ! -e {marker} ]; then install -m 0600 /dev/null {marker}; created=1; fi; {install}")
     print(f"Installing {name} {version} on {options.host}")
     with package.open("rb") as stream:
         run_remote(options, remote, stdin=stream)
@@ -686,6 +704,8 @@ def main() -> None:
     register.add_argument("directory")
     register.add_argument("--distro", help="onekvm-distro checkout (default: ../onekvm-distro)")
     register.add_argument("--key", help="name for make build extension (default: extension ID)")
+    register.add_argument("--lock", help="lock file to write (default: $ONEKVM_LOCAL_COMPONENT_LOCK, "
+                          "else kas/components-local.lock in the distro)")
     register.set_defaults(handler=command_register)
 
     deploy = commands.add_parser("deploy", help="install an IPK or IPKS on a development device")

@@ -200,6 +200,36 @@ class ScaffoldTests(unittest.TestCase):
         result = run(TOOL, "register", moved, "--distro", distro)
         self.assertNotEqual(result.returncode, 0)
 
+    def test_new_rejects_files_and_control_characters(self):
+        existing = self.directory / "onekvm-extension-file"
+        existing.write_text("")
+        result = run(TOOL, "new", existing, "--no-git")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("not an empty directory", result.stderr)
+        result = run(TOOL, "new", self.directory / "onekvm-extension-badname", "--name", "Bad\nName", "--no-git")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("control characters", result.stderr)
+
+    def test_descriptions_mention_the_screen_only_with_a_screen_app(self):
+        for option, expected in (((), False), (("--screen-app",), True)):
+            target = self.new(f"onekvm-extension-d{int(expected)}", *option)
+            texts = (target / "manifest.json.in").read_text() + (target / "web/page.js").read_text()
+            for word in ("screen", "屏幕", "螢幕"):
+                self.assertEqual(word in texts.replace("screen-display", "").replace("screen-app", ""),
+                                 expected, (option, word))
+
+    def test_register_honours_the_lock_variable(self):
+        distro = self.directory / "onekvm-distro"
+        (distro / "mk").mkdir(parents=True)
+        (distro / "mk/machines.mk").write_text("")
+        target = self.new("onekvm-extension-weather")
+        run("git", "init", "-q", target)
+        lock = self.directory / "elsewhere.lock"
+        result = run(TOOL, "register", target, env={**os.environ, "ONEKVM_LOCAL_COMPONENT_LOCK": str(lock)})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("weather|onekvm-extension-weather|", lock.read_text())
+        self.assertFalse((distro / "kas/components-local.lock").exists())
+
     def test_logs_rejects_negative_line_counts_before_connecting(self):
         result = run(TOOL, "logs", "nobody@invalid.", "weather", "-n", "-2")
         self.assertEqual(result.returncode, 2)
