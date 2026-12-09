@@ -9,7 +9,7 @@ class BrowserOnlyTests(unittest.TestCase):
     def setUp(self):
         self.manifest = {
             "manifest_version": 1, "id": "static-tool", "version": "0.1.0",
-            "api_version": 2, "architecture": "all", "kind": "service",
+            "api_version": 2, "architecture": "aarch64", "kind": "service",
             "entrypoint": "bin/noop", "permissions": [], "capabilities": [],
             "i18n": {locale: {"name": "Static tool", "description": "Browser tool"}
                      for locale in ("default", "zh", "zh-TW")},
