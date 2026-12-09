@@ -51,7 +51,7 @@ The API v2 packaging checks reject unknown top-level fields.
 | `entrypoint` | Package-relative service executable. May be omitted by command extensions, install-only environments and data-only contribution services. |
 | `controller`, `stop_timeout_seconds` | Executable controller and optional graceful stop timeout. |
 | `methods` | Array of public method declarations. A legacy object keyed by method name is also accepted. |
-| `services`, `lifecycle` | Service catalog entries and legacy lifecycle hooks. |
+| `services`, `lifecycle` | Service catalog entries; `lifecycle` is accepted for old packages but not run. |
 | `settings_reload`, `settings_output` | Live reload from rewritten settings and opt-in runtime setting output. |
 | `socket_activation` | Host-managed TCP listener passed to a service. |
 | `resource_limits`, `memory_budget`, `healthcheck` | Process limits, optional admission budget and optional readiness check. |
@@ -116,7 +116,7 @@ The working directory is the installed extension root. Keep generated files in t
 
 ### Service entrypoint and controller
 
-A legacy service runs its packaged `entrypoint` as a daemon. `settings_reload: "watch"` rewrites `config.json` in place of restarting the process. Watch the file for atomic replacement. Optional `lifecycle.enable` and `lifecycle.disable` are non-empty executable command arrays. Legacy hooks also receive `ONEKVM_EXTENSION_LIFECYCLE` (`enable` or `disable`).
+A legacy service runs its packaged `entrypoint` as a daemon. `settings_reload: "watch"` rewrites `config.json` in place of restarting the process. Watch the file for atomic replacement. Old packages may declare `lifecycle.enable` and `lifecycle.disable` as non-empty command arrays. The package check requires the referenced programs, but the current host does not run them; do not use them in new extensions.
 
 ```json
 {

@@ -107,8 +107,8 @@ onekvm-extension-<id>/
 - `extension` 提供响应式的插件状态和设置。
 - `getStatus()` 获取当前 OneKVM 状态。
 - `assetURL(path)` 获取软件包中带版本的资源 URL。
-- `invoke(method, payload)` 调用已声明的控制器方法。
-- `registerSettings(adapter)` 将自定义设置接入宿主的 **保存** 和 **Reset** 流程。
+- `invoke(method, payload)` 调用已声明的方法。
+- `registerSettings(adapter)` 将自定义设置接入宿主的 **保存** 和 **重新加载** 按钮。
 - `saveSettings()` 请求保存设置。
 
 使用 `runtime.i18n.createMessages()` 或 `createTranslator()`，至少提供英文（默认）、简体中文和繁体中文文案表。
@@ -234,7 +234,7 @@ do_install() {
 组件锁文件指定源码 URL 和提交。工作树构建直接使用已检出的源码。
 如果插件没有屏幕 App，移除 `onekvm-screen-app`。
 
-使用 CMake 时，通过 `inherit cmake` 继承构建类，并按以下方式传入前缀、版本和架构。
+使用 CMake 时，通过 `inherit cmake` 继承构建类，删除上面的 `do_configure[noexec]` 以及 `do_compile`/`do_install` 函数，并按以下方式传入前缀、版本和架构。
 
 ```bitbake
 EXTRA_OECMAKE += " \
@@ -288,7 +288,7 @@ OE 检查的是外层 IPK，因此要在 `RDEPENDS` 中显式声明镜像内 ELF
 
 ## 测试与发布检查清单
 
-1. 运行 `tools/onekvm-ext check`，检查清单、图标、标题和许可证校验和。
+1. 运行 `tools/onekvm-ext check`，检查清单、屏幕 App 图标和标题、许可证校验和；再对暂存安装目录运行带 `--payload-root` 的校验器。
 2. 启用警告进行构建，并运行单元测试、控制器测试和 UI 语法测试。
 3. 将文件放入待打包的安装目录树，确认所有引用的文件都存在，并确认可执行文件有执行权限。
 4. 核对清单、服务、设置、布局和 Vue 文案表中的 `default`、`zh` 和 `zh-TW` 文案。

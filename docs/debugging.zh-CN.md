@@ -54,7 +54,7 @@ onekvm-extension status <id>
 
 | 命令 | 显示内容 |
 | --- | --- |
-| `tools/onekvm-ext status <dest> [<id>]` | 已安装版本、启用状态和健康状态 |
+| `tools/onekvm-ext status <dest> <id>` | 已安装版本、启用和运行状态，以及详细信息 |
 | `tools/onekvm-ext invoke <dest> <id> <method> ['<json>']` | 与 Web 页面使用相同方式调用方法，并输出 JSON 结果 |
 | `tools/onekvm-ext logs <dest> <id> [-n 200] [-f]` | 插件各单元和扩展宿主的 journal 日志 |
 | `tools/onekvm-ext screen <dest>` | 屏幕 App 注册错误、App 故障和目录错误 |
@@ -90,8 +90,8 @@ printf '{}' | ONEKVM_EXTENSION_DATA=/tmp/ext-data \
   /data/onekvm/apps/<id>/<version>/bin/<program> increment
 ```
 
-通过宿主运行时，程序以专用用户身份运行，受清单中的 `resource_limits` 限制。
-已安装的版本目录为只读，只有 `$ONEKVM_EXTENSION_DATA` 可写。
+通过宿主运行时，程序以无特权的插件账户运行，受清单中的 `resource_limits` 限制。
+已安装的版本目录为只读，只有 `$ONEKVM_EXTENSION_DATA` 和 `$ONEKVM_EXTENSION_SOCKET` 可写。
 手动运行成功、通过宿主调用却失败时，常见原因有向数据目录之外写入、超过内存限制（journal 会记录 OOM 终止），
 或输出了多个 JSON 值。
 

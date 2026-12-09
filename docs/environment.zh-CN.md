@@ -79,7 +79,7 @@ weather|onekvm-extension-weather|file:///sources/onekvm-extension-weather|<40-he
 
 `onekvm-ext register <extension directory>` 会根据当前 `HEAD` 写入或替换这一行。
 如果从固定提交构建，请在提交后再次运行该命令。请确保仓库未同时列入发行版跟踪的锁文件。
-如需将锁文件放在其他位置，设置 `ONEKVM_LOCAL_COMPONENT_LOCK=<absolute path>`。
+如需将锁文件放在其他位置，设置 `ONEKVM_LOCAL_COMPONENT_LOCK=<绝对路径>`；构建和 `onekvm-ext register` 都会读取它。
 
 ## 构建
 

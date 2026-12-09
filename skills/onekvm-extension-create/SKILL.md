@@ -66,7 +66,9 @@ python3 skills/onekvm-extension-create/scripts/validate_manifest.py \
 
 `--payload-root` checks a staged install (for example
 `make -C <dir> install DESTDIR=/tmp/stage PREFIX=/ext VERSION=0.1.0 ARCH=aarch64`,
-then `--payload-root /tmp/stage/ext`). The extension host and the distro's
+then `--payload-root /tmp/stage/ext`). With a screen App, pass
+`SCREEN_APP_DIR=<built bundle>` or check the recipe's `image/` directory after
+an OE build instead. The extension host and the distro's
 `onekvm-extension` QA are authoritative; the validator mirrors them. Run the
 validator tests after changing it:
 `cd skills/onekvm-extension-create/scripts && python3 -m unittest discover -s . -p 'test_*.py'`.

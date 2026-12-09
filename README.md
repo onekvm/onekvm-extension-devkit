@@ -96,9 +96,9 @@ Every guide is also available in Simplified Chinese (`*.zh-CN.md`).
 
 | Machine (`ONEKVM_MACHINE`) | Devices | IPK directory | Screen |
 | --- | --- | --- | --- |
-| `onekvm-nanokvm-pro` | NanoKVM Pro | `aarch64_cortex-a53` | Yes (240×240; 320×172 on the Desk model) |
-| `onekvm-nanokvm-go` | NanoKVM Go | `aarch64_cortex-a53` | Yes |
-| `onekvm-picokvm` | PicoKVM | `arm_cortex-a7t2hf-neon-vfpv4` | Yes |
+| `onekvm-nanokvm-pro` | NanoKVM Pro Desk | `aarch64_cortex-a53` | Yes (320×172) |
+| `onekvm-nanokvm-go` | NanoKVM Go | `aarch64_cortex-a53` | Yes (284×240) |
+| `onekvm-picokvm` | PicoKVM | `arm_cortex-a7t2hf-neon-vfpv4` | Yes (240×240) |
 | `onekvm-nanokvm` | NanoKVM Cube, NanoKVM PCIe | `riscv64_c906` | No |
 | `onekvm-qemux86-64` | QEMU virtual machine | `x86_64_generic-v3` | No |
 
@@ -118,11 +118,11 @@ simply do not show it.
 | [`onekvm-extension-screen`](skills/onekvm-extension-screen/SKILL.md) | Build or fix a screen App |
 
 Make them available to your agent by linking the folders into its skill
-directory, for example:
+directory, for example from your extension repository:
 
 ```sh
 mkdir -p .claude/skills
-ln -s ../../onekvm-extension-devkit/skills/onekvm-extension-* .claude/skills/
+ln -s "$(realpath ../onekvm-extension-devkit)"/skills/onekvm-extension-* .claude/skills/
 ```
 
 Use `.agents/skills/` or the directory your agent reads instead of

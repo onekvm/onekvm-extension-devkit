@@ -51,7 +51,7 @@ API v2 打包检查会拒绝未知顶层字段。
 | `entrypoint` | 相对于软件包的服务可执行文件。命令扩展、仅安装的环境扩展和纯数据贡献服务可省略。 |
 | `controller`、`stop_timeout_seconds` | 可执行控制器和可选的正常停止超时。 |
 | `methods` | 公开方法声明数组。也接受以方法名为键的旧对象格式。 |
-| `services`、`lifecycle` | 服务目录条目和旧式生命周期钩子。 |
+| `services`、`lifecycle` | 服务目录条目；`lifecycle` 仅为兼容旧包而接受，不会执行。 |
 | `settings_reload`、`settings_output` | 重新读取更新后的设置，以及按需启用运行时设置输出。 |
 | `socket_activation` | 由宿主管理并传给服务的 TCP 监听器。 |
 | `resource_limits`、`memory_budget`、`healthcheck` | 进程限制、可选的准入内存预算和可选的就绪检查。 |
@@ -116,7 +116,7 @@ API v2 打包检查会拒绝未知顶层字段。
 
 ### 服务入口与控制器
 
-旧式服务将打包的 `entrypoint` 作为守护进程运行。`settings_reload: "watch"` 会更新 `config.json`，服务进程继续运行。监听该文件的原子替换。可选的 `lifecycle.enable` 和 `lifecycle.disable` 是非空可执行命令数组。旧式钩子也会收到 `ONEKVM_EXTENSION_LIFECYCLE`（`enable` 或 `disable`）。
+旧式服务将打包的 `entrypoint` 作为守护进程运行。`settings_reload: "watch"` 会更新 `config.json`，服务进程继续运行。监听该文件的原子替换。旧包可以声明 `lifecycle.enable` 和 `lifecycle.disable` 非空命令数组。打包检查要求其中的程序存在，但当前宿主不会执行它们；新插件不要使用。
 
 ```json
 {

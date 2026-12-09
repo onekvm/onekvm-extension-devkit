@@ -88,7 +88,7 @@ weather|onekvm-extension-weather|file:///sources/onekvm-extension-weather|<40-he
 you, using the current `HEAD`. Run it again after committing if you build
 pinned commits. A repository must not also be listed in one of the distro's
 tracked lock files. Set `ONEKVM_LOCAL_COMPONENT_LOCK=<absolute path>` to keep
-the file elsewhere.
+the file elsewhere; the build and `onekvm-ext register` both read it.
 
 ## Build
 

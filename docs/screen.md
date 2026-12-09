@@ -2,8 +2,8 @@
 
 English | [简体中文](screen.zh-CN.md)
 
-NanoKVM Pro, NanoKVM Go and PicoKVM have a small touch screen with a rotary
-knob. An extension can add:
+NanoKVM Pro Desk, NanoKVM Go and PicoKVM have a small screen, operated by
+touch or a rotary knob depending on the model. An extension can add:
 
 | Contribution point | What it is |
 | --- | --- |
@@ -99,8 +99,9 @@ for the full list.
 
 Rules that keep Apps consistent:
 
-- Lay out for both logical sizes, 240×240 and 320×172 (NanoKVM Pro Desk);
-  read `screenSize()` instead of using fixed numbers.
+- Lay out for every screen: 320×172 (NanoKVM Pro Desk), 284×240 (NanoKVM Go)
+  and 240×240 (PicoKVM); a rotated panel swaps width and height. Read
+  `screenSize()` instead of using fixed numbers.
 - Keep Back available at all times, also while an action runs. A right swipe
   returns to the App list and a long knob press returns to the home screen.
 - Make every action reachable with the knob alone.

@@ -92,9 +92,9 @@
 
 | 机型（`ONEKVM_MACHINE`） | 设备 | IPK 目录 | 屏幕 |
 | --- | --- | --- | --- |
-| `onekvm-nanokvm-pro` | NanoKVM Pro | `aarch64_cortex-a53` | 有（240×240，Desk 型号为 320×172） |
-| `onekvm-nanokvm-go` | NanoKVM Go | `aarch64_cortex-a53` | 有 |
-| `onekvm-picokvm` | PicoKVM | `arm_cortex-a7t2hf-neon-vfpv4` | 有 |
+| `onekvm-nanokvm-pro` | NanoKVM Pro Desk | `aarch64_cortex-a53` | 有（320×172） |
+| `onekvm-nanokvm-go` | NanoKVM Go | `aarch64_cortex-a53` | 有（284×240） |
+| `onekvm-picokvm` | PicoKVM | `arm_cortex-a7t2hf-neon-vfpv4` | 有（240×240） |
 | `onekvm-nanokvm` | NanoKVM Cube、NanoKVM PCIe | `riscv64_c906` | 无 |
 | `onekvm-qemux86-64` | QEMU 虚拟机 | `x86_64_generic-v3` | 无 |
 
@@ -112,11 +112,11 @@ NanoKVM Pro 和 NanoKVM Go 的软件包架构相同，同一份 IPK 可在两者
 | [`onekvm-extension-debug`](skills/onekvm-extension-debug/SKILL.md) | 在设备上安装、调用、检查和修复插件 |
 | [`onekvm-extension-screen`](skills/onekvm-extension-screen/SKILL.md) | 构建或修复屏幕 App |
 
-将这些目录以符号链接的方式加入代理的技能目录，即可启用这些技能。以下以 `.claude/skills/` 为例。
+将这些目录以符号链接的方式加入代理的技能目录，即可启用这些技能。以下在插件仓库中以 `.claude/skills/` 为例。
 
 ```sh
 mkdir -p .claude/skills
-ln -s ../../onekvm-extension-devkit/skills/onekvm-extension-* .claude/skills/
+ln -s "$(realpath ../onekvm-extension-devkit)"/skills/onekvm-extension-* .claude/skills/
 ```
 
 根据需要，将 `.claude/skills/` 换成 `.agents/skills/` 或代理读取的目录。

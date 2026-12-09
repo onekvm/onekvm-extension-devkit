@@ -61,7 +61,7 @@ What happens to each part after an install:
 
 | Command | Shows |
 | --- | --- |
-| `tools/onekvm-ext status <dest> [<id>]` | Installed version, enabled state and health |
+| `tools/onekvm-ext status <dest> <id>` | Installed version, enabled and running state, and details |
 | `tools/onekvm-ext invoke <dest> <id> <method> ['<json>']` | Calls a method like the web page does and prints its JSON result |
 | `tools/onekvm-ext logs <dest> <id> [-n 200] [-f]` | Journal of the extension's units and of the extension host |
 | `tools/onekvm-ext screen <dest>` | Screen App registration errors, App faults and catalog errors |
@@ -99,9 +99,10 @@ printf '{}' | ONEKVM_EXTENSION_DATA=/tmp/ext-data \
   /data/onekvm/apps/<id>/<version>/bin/<program> increment
 ```
 
-Inside the host the program runs as a dedicated user with the manifest's
-`resource_limits`; the installed version directory is read-only and only
-`$ONEKVM_EXTENSION_DATA` is writable. A method that works by hand but fails
+Inside the host the program runs as an unprivileged extension account with
+the manifest's `resource_limits`; the installed version directory is
+read-only and only `$ONEKVM_EXTENSION_DATA` and `$ONEKVM_EXTENSION_SOCKET`
+are writable. A method that works by hand but fails
 from the host usually writes outside the data directory, exceeds its memory
 limit (the journal shows the OOM kill) or prints more than one JSON value.
 

@@ -1,6 +1,6 @@
 ---
 name: onekvm-extension-screen
-description: Build or fix a OneKVM device screen App (PocketJS, Vue Vapor TSX, @onekvm/screen-ui) contributed by an extension through screen-display.app - layout for 240x240 and 320x172, touch and rotary input, backend calls, refresh notifications, fonts and glyphs, registration errors. Use for screen-app/ code and screen contributions in manifests.
+description: Build or fix a OneKVM device screen App (PocketJS, Vue Vapor TSX, @onekvm/screen-ui) contributed by an extension through screen-display.app - layout for 320x172, 284x240 and 240x240, touch and rotary input, backend calls, refresh notifications, fonts and glyphs, registration errors. Use for screen-app/ code and screen contributions in manifests.
 ---
 
 # OneKVM screen App
@@ -29,7 +29,8 @@ and `packages/screen-ui/README.md` in the same repository.
 
 - Use `@onekvm/screen-ui`: `AppHeader`, `StatusCard`, `ActionBar` +
   `useActions`, `useExtension(config)`, or `ExtensionApp` for the standard
-  layout. Use `screenSize()`; support 240×240 and 320×172.
+  layout. Use `screenSize()`; support 320×172 (Pro Desk), 284×240 (Go),
+  240×240 (PicoKVM) and rotated panels.
 - Back stays available while busy; every action works with the knob alone;
   long knob press goes home (`device().set("launch", "shell")`), Back to the
   list (`"launcher"`).

@@ -2,7 +2,7 @@
 
 [English](screen.md) | 简体中文
 
-NanoKVM Pro、NanoKVM Go 和 PicoKVM 配有小型触摸屏和旋钮。插件可以提供以下内容。
+NanoKVM Pro Desk、NanoKVM Go 和 PicoKVM 配有小屏幕，按型号通过触摸或旋钮操作。插件可以提供以下内容。
 
 | 扩展点 | 用途 |
 | --- | --- |
@@ -91,7 +91,7 @@ App 只能调用所属插件中列在 `permissions.rpc` 里的方法。
 
 遵循以下规则，让各个 App 的操作方式保持一致。
 
-- 布局要适配 240×240 和 320×172（NanoKVM Pro Desk）两种逻辑尺寸。用 `screenSize()` 读取尺寸，避免写死数值。
+- 布局要适配所有屏幕：320×172（NanoKVM Pro Desk）、284×240（NanoKVM Go）和 240×240（PicoKVM）；屏幕旋转后宽高互换。用 `screenSize()` 读取尺寸，避免写死数值。
 - 始终保留 **返回** 操作，执行其他操作时也能返回。向右滑动回到 App 列表，长按旋钮回到主屏。
 - 仅使用旋钮也应能完成所有操作。
 - 提供英文、简体中文和繁体中文文案，并在 App 运行时响应语言切换（`messages.ts` 提供此功能）。

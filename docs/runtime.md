@@ -117,8 +117,8 @@ The page host supplies:
 - `extension`: reactive extension status and settings
 - `getStatus()`: current OneKVM status
 - `assetURL(path)`: URL for a versioned packaged asset
-- `invoke(method, payload)`: call a declared controller method
-- `registerSettings(adapter)`: integrate custom settings with host Save/Reset
+- `invoke(method, payload)`: call a declared method
+- `registerSettings(adapter)`: integrate custom settings with the host **Save** and **Reload** buttons
 - `saveSettings()`: request a settings save
 
 Use `runtime.i18n.createMessages()` or `createTranslator()` and provide at least
@@ -250,7 +250,8 @@ do_install() {
 The component lock sets the source URL and commit; working-tree builds use
 the checkout directly. Drop `onekvm-screen-app` when there is no screen App.
 
-For CMake, `inherit cmake` and pass the prefix and version:
+For CMake, `inherit cmake`, remove `do_configure[noexec]` and the
+`do_compile`/`do_install` functions above, and pass the prefix and version:
 
 ```bitbake
 EXTRA_OECMAKE += " \
@@ -322,7 +323,8 @@ and rollback data during upgrades. See the
 
 ## Test and release checklist
 
-1. Run `tools/onekvm-ext check` (manifest validator, icon, titles, license checksum).
+1. Run `tools/onekvm-ext check` (manifest, screen App logo and titles, license checksum),
+   and the validator with `--payload-root` on a staged install.
 2. Build with warnings enabled and run unit/controller/UI syntax tests.
 3. Stage the install tree and check that all referenced files exist and
    executables have the executable bit.

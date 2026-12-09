@@ -14,7 +14,7 @@ Read [the manifest reference](../../../docs/manifest.md) for full field tables a
 
 ## Processes and methods
 
-- Set `entrypoint` for a resident service. A legacy service may have `lifecycle.enable` and `lifecycle.disable` command arrays and `settings_reload: "watch"`.
+- Set `entrypoint` for a resident service. A legacy service may use `settings_reload: "watch"`. `lifecycle.enable`/`lifecycle.disable` are accepted for old packages but the host does not run them; do not add them.
 - A `controller` requires `runtime: "executable"`, `entrypoint` and `timeout_seconds` (1–30). It accepts `arguments`. Keep the top-level `entrypoint` and omit legacy hooks and method commands. An optional `stop_timeout_seconds` (1–25) requires a controller. OE adds the `onekvm-extension-graceful-stop` dependency.
 - Prefer a `methods` array. The legacy object keyed by method name is accepted. A command method runs a non-empty `command` vector. Names use `[a-z][a-z0-9_]{0,62}`.
 - `args` items declare `name`, `type` (`string`, `integer`, `number`, `boolean`), boolean `required` and optional boolean `secret`. Only strings may be secret. Required positional arguments go first.
