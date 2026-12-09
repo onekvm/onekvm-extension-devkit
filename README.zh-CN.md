@@ -10,7 +10,7 @@
 克隆 https://github.com/onekvm/onekvm-extension-devkit.git，阅读并按其中的 docs/agent-setup.md 帮我搭建 OneKVM 插件开发环境，并创建第一个插件。
 ```
 
-代理会用选择题问你要做什么，只搭建需要的环境。安装软件或改动设备前会先征求你的同意。
+代理只问你要做什么、要设备的访问权限，其余由它自己查看和完成。
 
 ## 包含什么
 
