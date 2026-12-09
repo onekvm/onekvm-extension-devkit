@@ -493,8 +493,11 @@ class Validator:
                 self.error("runtime_image must declare runtime/<id>.raw and its lowercase SHA-256")
             elif raw := self.packaged_file(path, "runtime_image.path"):
                 try:
+                    sha256 = hashlib.sha256()
                     with raw.open("rb") as stream:
-                        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+                        for block in iter(lambda: stream.read(1 << 20), b""):
+                            sha256.update(block)
+                    digest = sha256.hexdigest()
                     if digest != image["sha256"]:
                         self.error("runtime_image SHA-256 does not match the packaged file")
                 except OSError as error:
