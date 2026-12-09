@@ -20,7 +20,7 @@
 
 | 路径 | 内容 |
 | --- | --- |
-| [`tools/onekvm-ext`](tools/onekvm-ext) | 创建、检查和注册插件，在设备上安装、调用和检查插件 |
+| [`tools/onekvm-ext`](tools/onekvm-ext) | 创建、检查、打包和注册插件，在设备上安装、调用和检查插件 |
 | [`templates/`](templates) | `onekvm-ext new` 复制的文件，包括 Shell 或 C 后端、Vue 页面和屏幕 App |
 | [`examples/hello/`](examples/hello) | `onekvm-ext new --screen-app` 生成的示例，包含命令方法、设置页面和屏幕 App |
 | [`examples/`](examples) | 其他运行模式，包括静态页面、工具箱窗口、控制器服务和只读运行时镜像 |
@@ -30,8 +30,12 @@
 
 ## 快速开始
 
-准备一台装有 Git、GNU Make、Python 3、GnuPG、OpenSSL、`flock` 和 Docker 或 Podman 的 Linux 主机。
-首次构建需要下载和编译大量内容。详情见[开发环境](docs/environment.zh-CN.md)。
+电脑上需要准备什么，取决于插件包含的内容：
+
+| 插件内容 | 构建方式 | 主机要求 |
+| --- | --- | --- |
+| Web 页面、Shell 命令和 Shell 服务 | `onekvm-ext pack`：一个 IPK 适用于所有机型 | Python 3.10+、Git、GNU Make、SSH |
+| 原生程序（C、C++、Rust、Go）、屏幕 App、运行时镜像 | `onekvm-distro`：每种机型架构各一个 IPK | 装有 Docker 或 Podman、磁盘远超 100 GB 的 x86_64 Linux；首次构建需要数小时。见[开发环境](docs/environment.zh-CN.md) |
 
 ### 使用编码代理
 
@@ -41,9 +45,25 @@
 克隆 https://github.com/onekvm/onekvm-extension-devkit.git，阅读并按其中的 docs/agent-setup.md 帮我搭建 OneKVM 插件开发环境，并创建第一个插件。
 ```
 
-代理会问你设备机型和插件要做什么；安装软件或操作设备前也会先征求你的同意。
+代理会问你设备机型和插件要做什么；插件不含编译代码时不搭建构建环境；安装软件或操作设备前也会先征求你的同意。
 
-### 手动操作
+### Web 页面和 Shell：无需构建环境
+
+```sh
+git clone https://github.com/onekvm/onekvm-extension-devkit.git
+onekvm-extension-devkit/tools/onekvm-ext new onekvm-extension-weather \
+  --name Weather --name-zh 天气 --name-zh-tw 天氣
+cd onekvm-extension-weather
+T=../onekvm-extension-devkit/tools/onekvm-ext
+ipk=$($T pack .)
+$T deploy root@<device IP> "$ipk"
+$T invoke root@<device IP> weather increment
+```
+
+在 Web 界面中打开 **插件 → 天气**。每次修改后重新运行 `pack` 和 `deploy`，每个软件包都会得到更新的开发版本号。
+[实机调试](docs/debugging.zh-CN.md)介绍了如何通过 SSH 登录，以及后续的调试步骤。
+
+### 原生代码或屏幕 App
 
 1. 创建工作区，将发行版和开发工具包放在同一目录下。
 
@@ -111,6 +131,7 @@
 | `onekvm-qemux86-64` | QEMU 虚拟机 | `x86_64_generic-v3` | 无 |
 
 NanoKVM Pro 和 NanoKVM Go 的软件包架构相同，同一份 IPK 可在两者上安装。
+`onekvm-ext pack` 生成的软件包架构为 `all`，可在所有机型上安装。
 屏幕 App 与架构无关，只有带屏幕的机型会显示它。
 
 ## 编码代理技能
@@ -137,9 +158,9 @@ echo '/.claude/skills/onekvm-extension-*' >> .git/info/exclude
 
 ## 要求
 
-- 能读取 `kas/components-local.lock` 的 `onekvm-distro` 工作副本。
-  `make config show` 会显示 `ONEKVM_LOCAL_COMPONENT_LOCK`。
 - `tools/onekvm-ext` 和校验器需要 Python 3.10 或更新版本，无需安装其他 Python 软件包。
+- 原生代码和屏幕 App：能读取 `kas/components-local.lock` 的 `onekvm-distro` 工作副本。
+  `make config show` 会显示 `ONEKVM_LOCAL_COMPONENT_LOCK`。
 - 一台运行开发镜像的 OneKVM 设备，或一台可用管理员身份登录并添加 SSH 公钥的 OneKVM 设备。
 
 ## 许可证

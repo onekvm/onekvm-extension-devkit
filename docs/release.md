@@ -11,6 +11,9 @@ English | [简体中文](release.zh-CN.md)
 - `PR` (package revision) is for packaging-only rebuilds of the same version.
 - Working-tree builds add `.debug<UTC time>` to the revision. Do not publish
   them.
+- `onekvm-ext pack` takes the version from `VERSION ?=` in the Makefile (or
+  `--version`). It adds `.local<UTC time in milliseconds>` to the revision unless you pass
+  `--release`. Do not publish those development packages either.
 
 ## Pinned build
 
@@ -24,6 +27,10 @@ A release is built from a commit, not from the working tree:
    `make ONEKVM_MACHINE=<machine> build extension <key>`.
 5. Repeat step 4 for each package architecture you support (see
    [Environment](environment.md#machines)).
+
+A web page and shell extension needs no pinned build: check out the tag and
+run `tools/onekvm-ext pack --release <extension directory>`. The one package
+installs on every machine.
 
 When the repository is public, set `ONEKVM_COMPONENT_GIT_URI` in the recipe
 to its HTTPS Git URL and use that URL in the lock line (`https://…`), so other
@@ -88,7 +95,7 @@ does. Expect review of permissions, capabilities and network access.
 
 1. `tools/onekvm-ext check <extension directory>` passes.
 2. The pinned build succeeds for every supported architecture without QA
-   warnings.
+   warnings, or `pack --release` succeeds.
 3. Fresh install, upgrade from the previous version, disable, enable and
    removal work on a device; settings and data survive the upgrade.
 4. Every method, the page and the screen App work in English, Simplified

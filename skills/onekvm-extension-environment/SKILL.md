@@ -9,6 +9,20 @@ Paths are relative to the devkit root: the `onekvm-extension-devkit`
 checkout that contains `tools/onekvm-ext`. The full guide is
 `docs/environment.md`.
 
+## Without the build environment
+
+A web page with shell commands or shell services needs no `onekvm-distro`:
+
+```sh
+tools/onekvm-ext pack <extension dir> [--release] [-o <dir>]
+```
+
+It runs the repository's `make install`, validates the manifest, drops
+`architecture` and prints the path of one `Architecture: all` IPK that
+installs on every machine. It refuses native programs (ELF files), screen
+App/widget/home contributions and runtime images; those need the workspace
+below. Without `--release` the package version gets `.local<UTC time in ms>`.
+
 ## Workspace
 
 ```text

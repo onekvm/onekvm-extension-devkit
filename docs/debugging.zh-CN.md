@@ -40,7 +40,8 @@ onekvm-extension status <id>
 ## 编辑、构建和安装
 
 1. 编辑插件。
-2. 使用 `ONEKVM_DEBUG_WORKTREES=<repository> make ONEKVM_MACHINE=<machine> build extension <key>` 构建工作树。
+2. 构建工作树：Web 页面加 Shell 的插件用 `ipk=$(tools/onekvm-ext pack <extension directory>)`，
+   其他插件用 `ONEKVM_DEBUG_WORKTREES=<repository> make ONEKVM_MACHINE=<machine> build extension <key>`。
 3. 运行 `tools/onekvm-ext deploy root@<device IP> <new IPK>` 安装新版本。
 4. 按下文说明检查结果。
 

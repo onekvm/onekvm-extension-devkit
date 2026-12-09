@@ -8,6 +8,12 @@ code with the same toolchain, C library and package rules as the device image,
 inside a container, and checks the package before it writes the IPK. Do not
 build device binaries with another cross compiler.
 
+Extensions without compiled code do not need this environment. For a web page
+with shell commands or shell services, `tools/onekvm-ext pack <extension
+directory>` runs `make install`, checks the manifest and writes one IPK with
+`Architecture: all` that installs on every machine. It refuses native
+programs, screen Apps and runtime images; build those as described below.
+
 ## Host
 
 | Need | Notes |

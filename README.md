@@ -21,7 +21,7 @@ Its `manifest.json` tells the extension host what it provides:
 
 | Path | Content |
 | --- | --- |
-| [`tools/onekvm-ext`](tools/onekvm-ext) | Create, check and register an extension; install, call and inspect it on a device |
+| [`tools/onekvm-ext`](tools/onekvm-ext) | Create, check, package and register an extension; install, call and inspect it on a device |
 | [`templates/`](templates) | Files that `onekvm-ext new` copies (shell or C backend, Vue page, screen App) |
 | [`examples/hello/`](examples/hello) | Output of `onekvm-ext new --screen-app`: command methods, a settings page and a screen App |
 | [`examples/`](examples) | Other runtime models: static page, toolbox window, controller service, read-only runtime image |
@@ -31,9 +31,12 @@ Its `manifest.json` tells the extension host what it provides:
 
 ## Quick start
 
-You need a Linux host with Git, GNU Make, Python 3, GnuPG, OpenSSL, `flock`
-and Docker or Podman. The first build downloads and compiles a lot; see
-[Environment](docs/environment.md).
+What you need on your computer depends on what the extension contains:
+
+| Extension | Build with | Host |
+| --- | --- | --- |
+| Web page, shell commands and shell services | `onekvm-ext pack`: one IPK for every machine | Python 3.10+, Git, GNU Make, SSH |
+| Native programs (C, C++, Rust, Go), screen App, runtime image | `onekvm-distro`: one IPK per machine architecture | Linux x86_64 with Docker or Podman and well over 100 GB of disk; the first build takes hours. See [Environment](docs/environment.md) |
 
 ### With a coding agent
 
@@ -44,10 +47,28 @@ send it this line:
 Clone https://github.com/onekvm/onekvm-extension-devkit.git, then read and follow its docs/agent-setup.md to set up a OneKVM extension workspace and create my first extension.
 ```
 
-The agent asks for the device model and what the extension should do, and
-asks again before it installs software or touches the device.
+The agent asks for the device model and what the extension should do, skips
+the build environment when the extension needs no compiled code, and asks
+again before it installs software or touches the device.
 
-### By hand
+### Web page and shell, without the build environment
+
+```sh
+git clone https://github.com/onekvm/onekvm-extension-devkit.git
+onekvm-extension-devkit/tools/onekvm-ext new onekvm-extension-weather \
+  --name Weather --name-zh 天气 --name-zh-tw 天氣
+cd onekvm-extension-weather
+T=../onekvm-extension-devkit/tools/onekvm-ext
+ipk=$($T pack .)
+$T deploy root@<device IP> "$ipk"
+$T invoke root@<device IP> weather increment
+```
+
+Open **Plugins → Weather** in the web UI. After each change, run `pack` and
+`deploy` again; every package gets a newer development version.
+[Debugging](docs/debugging.md) explains SSH access and the rest of the loop.
+
+### Native code or a screen App
 
 1. Create a workspace with the distro and this devkit side by side:
 
@@ -117,7 +138,8 @@ Every guide is also available in Simplified Chinese (`*.zh-CN.md`).
 | `onekvm-qemux86-64` | QEMU virtual machine | `x86_64_generic-v3` | No |
 
 NanoKVM Pro and NanoKVM Go share a package architecture, so one IPK installs
-on both. A screen App is architecture independent; models without a screen
+on both. Packages from `onekvm-ext pack` have the architecture `all` and
+install on every machine. A screen App is architecture independent; models without a screen
 simply do not show it.
 
 ## Skills for coding agents
@@ -148,10 +170,11 @@ workspace.
 
 ## Requirements
 
-- An `onekvm-distro` checkout that reads `kas/components-local.lock`
-  (`make config show` prints `ONEKVM_LOCAL_COMPONENT_LOCK`).
 - Python 3.10 or newer for `tools/onekvm-ext` and the validator; no other
   Python packages.
+- For native code and screen Apps: an `onekvm-distro` checkout that reads
+  `kas/components-local.lock` (`make config show` prints
+  `ONEKVM_LOCAL_COMPONENT_LOCK`).
 - A OneKVM device running a development image or one where you can log in as
   administrator to add an SSH key.
 

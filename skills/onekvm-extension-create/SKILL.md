@@ -22,8 +22,9 @@ checkout that contains `tools/onekvm-ext` (two levels above this file).
    It writes the manifest, Makefile, shell or C backend, Vue settings page,
    optional screen App, OE layer and recipe, README, MIT LICENSE and a 64×64
    logo, and runs `git init`. Replace the counter logic with the real feature.
-3. Commit, then `tools/onekvm-ext check <dir>` and
-   `tools/onekvm-ext register <dir>`.
+3. Commit, then `tools/onekvm-ext check <dir>`. A shell backend without a
+   screen App builds with `tools/onekvm-ext pack <dir>` and needs no
+   `onekvm-distro`; otherwise run `tools/onekvm-ext register <dir>`.
 4. Build and install with the `onekvm-extension-environment` and
    `onekvm-extension-debug` skills; for the screen use
    `onekvm-extension-screen`.

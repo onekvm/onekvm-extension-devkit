@@ -15,8 +15,9 @@ as `root@<device IP>`; add `-p`/`-i` after the subcommand when needed.
   **Advanced settings → Services → SSH settings → Allowed SSH public keys**.
   Check with `ssh <dest> onekvm-extension list`.
 - Only use a device the user designated for testing.
-- Build the IPK for the device's architecture first
-  (`onekvm-extension-environment` skill).
+- Build the IPK first: `ipk=$(tools/onekvm-ext pack <extension dir>)` for a
+  web page and shell extension (one package for every machine), otherwise
+  for the device's architecture with the `onekvm-extension-environment` skill.
 
 ## Loop
 
@@ -28,9 +29,10 @@ tools/onekvm-ext logs <dest> <id> -n 200              # unit and host journal
 tools/onekvm-ext screen <dest>                        # screen App registration and faults
 ```
 
-`deploy` creates `/run/onekvm/allow-unsigned-extension-packages`, runs
-`onekvm-extension install-local --enable-after-install=true` and removes the
-file again, even on failure.
+`deploy` creates `/run/onekvm/allow-unsigned-extension-packages` if it is
+missing, runs `onekvm-extension install-local --enable-after-install=true`
+and removes the file it created, even on failure. It replaces the installed
+package even when the new one has the same or an older version.
 
 After a new install: methods use the new program immediately, services are
 restarted by the host, the web page needs to be left and reopened, the screen
@@ -40,7 +42,7 @@ App needs to be reopened from the App list.
 
 | Symptom | Check |
 | --- | --- |
-| Install rejected | Architecture matches the device; unsigned marker present (use `deploy`) |
+| Install rejected | Architecture matches the device (`pack` packages are `all`); unsigned marker present (use `deploy`) |
 | `decode method response` | Program must print exactly one JSON value on stdout; diagnostics to stderr |
 | Method timeout | Default 10 s, max 30 s; long work belongs in a service |
 | Unavailable while disabled | Enable it or set `available_when_disabled` |

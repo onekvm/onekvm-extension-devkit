@@ -6,6 +6,10 @@
 构建在容器内使用与设备镜像相同的工具链、C 库和打包规则，在生成 IPK 之前会检查软件包。
 设备上的二进制文件必须用这套工具链编译。
 
+不含编译代码的插件不需要这套环境。对于 Web 页面加 Shell 命令或 Shell 服务的插件，
+`tools/onekvm-ext pack <extension directory>` 会运行 `make install`、检查清单，并生成一个
+`Architecture: all`、适用于所有机型的 IPK。它不接受原生程序、屏幕 App 和运行时镜像，这些请按下文构建。
+
 ## 主机
 
 | 要求 | 说明 |

@@ -44,7 +44,8 @@ unsigned packages (up to 32 MiB). A reboot removes the file.
 ## The edit–build–install loop
 
 1. Edit the extension.
-2. Build the working tree:
+2. Build the working tree: `ipk=$(tools/onekvm-ext pack <extension directory>)`
+   for a web page and shell extension, otherwise
    `ONEKVM_DEBUG_WORKTREES=<repository> make ONEKVM_MACHINE=<machine> build extension <key>`.
 3. `tools/onekvm-ext deploy root@<device IP> <new IPK>`.
 4. Check the result, as below.

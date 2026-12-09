@@ -9,10 +9,13 @@
 - `web/` 有任何变更时也要提升版本号，浏览器会根据插件版本定位页面文件。
 - `PR`（软件包修订号）用于在仅修改打包方式时重新构建同一版本。
 - 工作树构建会在修订号后加上 `.debug<UTC time>`。请勿发布这类构建。
+- `onekvm-ext pack` 从 Makefile 的 `VERSION ?=`（或 `--version`）读取版本号，
+  不加 `--release` 时在修订号后加上精确到毫秒的 `.local<UTC time>`。这类开发包同样不要发布。
 
 ## 固定提交构建
 
-发布包使用固定提交构建。
+发布包使用固定提交构建。Web 页面加 Shell 的插件不需要固定提交构建：检出标签后运行
+`tools/onekvm-ext pack --release <extension directory>`，生成的一个软件包适用于所有机型。
 
 1. 提交插件改动并打标签（`git tag v0.2.0`）。
 2. 如果 `PV` 有变更，将配方文件名改为新版本。
@@ -71,7 +74,7 @@ OneKVM 软件源收录的插件列在发行版的 `kas/components-extensions.loc
 ## 发布检查清单
 
 1. `tools/onekvm-ext check <extension directory>` 检查通过。
-2. 每个支持的架构均能完成固定提交构建，且没有 QA 警告。
+2. 每个支持的架构均能完成固定提交构建，且没有 QA 警告；或 `pack --release` 成功。
 3. 在设备上全新安装、从上一版本升级、禁用、启用和移除均正常，升级后设置和数据得以保留。
 4. 每个方法、页面和屏幕 App 在英文、简体中文和繁体中文下均正常工作。
 5. 权限和能力仅限插件实际所需。
