@@ -1,0 +1,134 @@
+{
+  "manifest_version": 1,
+  "id": "example-toolbox",
+  "i18n": {
+    "default": {
+      "name": "Toolbox Example",
+      "description": "Two independent tools sharing the console runtime."
+    },
+    "zh": {
+      "name": "工具箱示例",
+      "description": "演示 drawer、浮动窗口及固定到画面。"
+    },
+    "zh-TW": {
+      "name": "工具箱範例",
+      "description": "示範 drawer、浮動視窗及固定到畫面。"
+    }
+  },
+  "version": "@VERSION@",
+  "api_version": 2,
+  "architecture": "@ARCH@",
+  "kind": "service",
+  "author": "OneKVM",
+  "homepage": "https://github.com/onekvm/onekvm-extension-devkit",
+  "entrypoint": "bin/onekvm-example-toolbox",
+  "permissions": [],
+  "capabilities": [],
+  "default_enabled": true,
+  "icon": {
+    "source": "lucide",
+    "name": "wrench"
+  },
+  "settings_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "service_enabled"
+    ],
+    "properties": {
+      "service_enabled": {
+        "type": "boolean",
+        "title": "Static page service",
+        "default": false,
+        "readOnly": true,
+        "i18n": {
+          "default": "Static page service",
+          "zh": "静态页面服务",
+          "zh-TW": "靜態頁面服務"
+        }
+      },
+      "message": {
+        "type": "string",
+        "title": "Message",
+        "default": "Hello from the toolbox",
+        "maxLength": 120
+      }
+    }
+  },
+  "secret_fields": [],
+  "resource_limits": {
+    "memory_max": "4M",
+    "cpu_quota": "1%",
+    "tasks_max": 1,
+    "limit_nofile": 16
+  },
+  "healthcheck": {
+    "type": "exec",
+    "command": [
+      "bin/onekvm-example-toolbox",
+      "--health"
+    ],
+    "timeout_seconds": 5
+  },
+  "toolbox": {
+    "items": [
+      {
+        "id": "settings",
+        "title": "Example Settings",
+        "subtitle": "Configure the toolbox example",
+        "i18n": {
+          "zh": {
+            "title": "示例设置",
+            "subtitle": "配置工具箱示例"
+          },
+          "zh-TW": {
+            "title": "範例設定",
+            "subtitle": "設定工具箱範例"
+          }
+        },
+        "presentation": "drawer",
+        "order": 100,
+        "size": {
+          "width": 480
+        },
+        "icon": {
+          "source": "lucide",
+          "name": "sliders-horizontal"
+        },
+        "view": {
+          "renderer": "vue",
+          "entrypoint": "web/settings.js"
+        }
+      },
+      {
+        "id": "scripts",
+        "title": "Example Counter",
+        "subtitle": "Keep an instance-local count",
+        "i18n": {
+          "zh": {
+            "title": "示例计数器",
+            "subtitle": "保留当前实例的计数"
+          },
+          "zh-TW": {
+            "title": "範例計數器",
+            "subtitle": "保留目前執行個體的計數"
+          }
+        },
+        "presentation": "window",
+        "order": 110,
+        "size": {
+          "width": 400,
+          "height": 260
+        },
+        "icon": {
+          "source": "lucide",
+          "name": "hash"
+        },
+        "view": {
+          "renderer": "vue",
+          "entrypoint": "web/counter.js"
+        }
+      }
+    ]
+  }
+}

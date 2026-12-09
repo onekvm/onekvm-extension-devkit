@@ -1,0 +1,92 @@
+{
+  "manifest_version": 1,
+  "id": "example-controller-service",
+  "i18n": {
+    "default": {
+      "name": "Controller Service Example",
+      "description": "Demonstrates managed processes, settings, a Vue page, and a public method."
+    },
+    "zh": {
+      "name": "Controller 服务示例",
+      "description": "演示受管进程、设置、Vue 页面和公开方法。"
+    },
+    "zh-TW": {
+      "name": "Controller 服務範例",
+      "description": "示範受管程序、設定、Vue 頁面和公開方法。"
+    }
+  },
+  "version": "@VERSION@",
+  "api_version": 2,
+  "architecture": "@ARCH@",
+  "kind": "service",
+  "author": "OneKVM",
+  "homepage": "https://github.com/onekvm/onekvm-extension-devkit",
+  "entrypoint": "bin/onekvm-example-controller-service",
+  "permissions": [],
+  "capabilities": [],
+  "services": [{
+    "id": "worker",
+    "i18n": {
+      "default": {"name": "Example worker", "description": "Periodically writes the configured message."},
+      "zh": {"name": "示例 Worker", "description": "定时输出已配置的消息。"},
+      "zh-TW": {"name": "範例 Worker", "description": "定時輸出已設定的訊息。"}
+    }
+  }],
+  "icon": {"source": "lucide", "name": "flask-conical"},
+  "page": {
+    "title": "Controller Service Example",
+    "renderer": "vue",
+    "entrypoint": "web/page.js",
+    "icon": {"source": "lucide", "name": "flask-conical"}
+  },
+  "controller": {
+    "runtime": "executable",
+    "entrypoint": "bin/onekvm-example-controller-service",
+    "arguments": ["--controller"],
+    "timeout_seconds": 5
+  },
+  "methods": {
+    "ping": {}
+  },
+  "settings_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["service_enabled", "message", "interval_seconds"],
+    "properties": {
+      "service_enabled": {
+        "type": "boolean",
+        "title": "Example worker",
+        "default": true,
+        "i18n": {"default": "Example worker", "zh": "示例 Worker", "zh-TW": "範例 Worker"}
+      },
+      "message": {
+        "type": "string",
+        "title": "Message",
+        "default": "Hello from OneKVM",
+        "maxLength": 120,
+        "i18n": {"default": "Message", "zh": "消息", "zh-TW": "訊息"}
+      },
+      "interval_seconds": {
+        "type": "integer",
+        "title": "Interval (seconds)",
+        "default": 60,
+        "minimum": 5,
+        "maximum": 3600,
+        "i18n": {"default": "Interval (seconds)", "zh": "间隔（秒）", "zh-TW": "間隔（秒）"}
+      }
+    }
+  },
+  "secret_fields": [],
+  "memory_budget": "2M",
+  "resource_limits": {
+    "memory_max": "8M",
+    "cpu_quota": "5%",
+    "tasks_max": 8,
+    "limit_nofile": 32
+  },
+  "healthcheck": {
+    "type": "exec",
+    "command": ["bin/onekvm-example-controller-service", "--health"],
+    "timeout_seconds": 5
+  }
+}

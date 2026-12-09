@@ -1,0 +1,6 @@
+#!/bin/sh
+
+set -eu
+read -r message < /usr/lib/onekvm/extensions/example-runtime-image/share/message
+test "$message" = "example runtime ready"
+printf '%s\n' '{"message":"example runtime ready"}'

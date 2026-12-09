@@ -1,0 +1,36 @@
+{
+  "manifest_version": 1,
+  "id": "example-runtime-image",
+  "version": "@VERSION@",
+  "api_version": 2,
+  "architecture": "@ARCH@",
+  "kind": "service",
+  "author": "OneKVM",
+  "i18n": {
+    "default": {"name": "Runtime image example", "description": "Runs a health check from a read-only runtime image."},
+    "zh": {"name": "运行时镜像示例", "description": "从只读运行时镜像运行健康检查。"},
+    "zh-TW": {"name": "執行階段映像範例", "description": "從唯讀執行階段映像執行健康檢查。"}
+  },
+  "entrypoint": "bin/runtime-example",
+  "default_enabled": false,
+  "permissions": [],
+  "capabilities": [],
+  "secret_fields": [],
+  "settings_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "service_enabled": {
+        "type": "boolean", "title": "Run in background", "default": false, "readOnly": true,
+        "i18n": {
+          "default": "Run in background",
+          "zh": "在后台运行",
+          "zh-TW": "在背景執行"
+        }
+      }
+    }
+  },
+  "resource_limits": {"memory_max": "16M", "cpu_quota": "25%", "tasks_max": 8, "limit_nofile": 32},
+  "healthcheck": {"type": "exec", "command": ["bin/runtime-example"], "timeout_seconds": 5},
+  "methods": [{"name": "probe", "command": ["bin/runtime-example"], "available_when_disabled": true}]
+}

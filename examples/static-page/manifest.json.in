@@ -1,0 +1,68 @@
+{
+  "manifest_version": 1,
+  "id": "example-static-page",
+  "i18n": {
+    "default": {
+      "name": "Static Page Example",
+      "description": "Demonstrates a Core-hosted HTML extension with no resident process."
+    },
+    "zh": {
+      "name": "静态页面示例",
+      "description": "演示不运行常驻进程、由 Core 提供 HTML 的扩展。"
+    },
+    "zh-TW": {
+      "name": "靜態頁面範例",
+      "description": "示範不執行常駐程序、由 Core 提供 HTML 的擴充。"
+    }
+  },
+  "version": "@VERSION@",
+  "api_version": 2,
+  "architecture": "@ARCH@",
+  "kind": "service",
+  "author": "OneKVM",
+  "homepage": "https://github.com/onekvm/onekvm-extension-devkit",
+  "entrypoint": "bin/onekvm-example-static-page",
+  "permissions": [],
+  "capabilities": [],
+  "default_enabled": true,
+  "icon": {"source": "lucide", "name": "file-code-2"},
+  "page": {
+    "title": "Static Page Example",
+    "renderer": "html",
+    "entrypoint": "web/index.html",
+    "icon": {"source": "lucide", "name": "file-code-2"}
+  },
+  "routes": [
+    {"path": "", "backend": "file", "auth": "session"}
+  ],
+  "settings_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["service_enabled"],
+    "properties": {
+      "service_enabled": {
+        "type": "boolean",
+        "title": "Static page service",
+        "default": false,
+        "readOnly": true,
+        "i18n": {
+          "default": "Static page service",
+          "zh": "静态页面服务",
+          "zh-TW": "靜態頁面服務"
+        }
+      }
+    }
+  },
+  "secret_fields": [],
+  "resource_limits": {
+    "memory_max": "4M",
+    "cpu_quota": "1%",
+    "tasks_max": 1,
+    "limit_nofile": 16
+  },
+  "healthcheck": {
+    "type": "exec",
+    "command": ["bin/onekvm-example-static-page", "--health"],
+    "timeout_seconds": 5
+  }
+}

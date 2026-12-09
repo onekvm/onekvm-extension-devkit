@@ -1,0 +1,4 @@
+interface:
+  display_name: "Create OneKVM Extension"
+  short_description: "Build and validate OneKVM extensions"
+  default_prompt: "Use $create-onekvm-extension to create or update a OneKVM extension with a valid manifest and packaging layout."

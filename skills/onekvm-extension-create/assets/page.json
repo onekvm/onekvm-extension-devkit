@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "columns": 1,
+  "sections": [
+    {
+      "title": "Service",
+      "i18n": {
+        "default": "Service",
+        "zh": "服务",
+        "zh-TW": "服務"
+      },
+      "columns": 1,
+      "settings": ["service_enabled"]
+    }
+  ]
+}

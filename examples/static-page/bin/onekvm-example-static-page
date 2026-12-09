@@ -1,0 +1,9 @@
+#!/bin/sh
+
+# Browser-only extensions still provide an executable entrypoint and health
+# command. service_enabled=false prevents the host from starting it as a
+# resident service.
+case "${1:-}" in
+    --health|"") exit 0 ;;
+    *) echo "usage: onekvm-example-static-page [--health]" >&2; exit 2 ;;
+esac

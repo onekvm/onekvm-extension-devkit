@@ -1,0 +1,65 @@
+{
+  "manifest_version": 1,
+  "id": "example-service",
+  "i18n": {
+    "default": {
+      "name": "Example Service",
+      "description": "Demonstrates a OneKVM service extension."
+    },
+    "zh": {
+      "name": "示例服务",
+      "description": "演示 OneKVM 服务扩展。"
+    },
+    "zh-TW": {
+      "name": "範例服務",
+      "description": "示範 OneKVM 服務擴充。"
+    }
+  },
+  "version": "@VERSION@",
+  "api_version": 2,
+  "architecture": "@ARCH@",
+  "kind": "service",
+  "author": "OneKVM",
+  "homepage": "https://github.com/onekvm/onekvm-extension-devkit",
+  "entrypoint": "bin/onekvm-example-service",
+  "permissions": [],
+  "capabilities": [],
+  "default_enabled": false,
+  "icon": {"source": "lucide", "name": "puzzle"},
+  "page": {
+    "title": "Example Service",
+    "renderer": "layout",
+    "entrypoint": "web/page.json",
+    "icon": {"source": "lucide", "name": "puzzle"}
+  },
+  "settings_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["service_enabled"],
+    "properties": {
+      "service_enabled": {
+        "type": "boolean",
+        "title": "Example service",
+        "default": false,
+        "i18n": {
+          "default": "Example service",
+          "zh": "示例服务",
+          "zh-TW": "範例服務"
+        }
+      }
+    }
+  },
+  "secret_fields": [],
+  "memory_budget": "4M",
+  "resource_limits": {
+    "memory_max": "8M",
+    "cpu_quota": "5%",
+    "tasks_max": 8,
+    "limit_nofile": 32
+  },
+  "healthcheck": {
+    "type": "exec",
+    "command": ["bin/onekvm-example-service", "--health"],
+    "timeout_seconds": 5
+  }
+}
