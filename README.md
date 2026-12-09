@@ -11,8 +11,9 @@ send:
 Clone https://github.com/onekvm/onekvm-extension-devkit.git, then read and follow its docs/agent-setup.md to set up a OneKVM extension workspace and create my first extension.
 ```
 
-The agent asks what you want to build and sets up only what that needs. It
-asks before installing software or changing your device.
+The agent asks what you want to build, with answers to pick from, and sets
+up only what that needs. It asks before installing software or changing your
+device.
 
 ## What's here
 
