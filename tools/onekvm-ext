@@ -598,12 +598,23 @@ def command_invoke(options: argparse.Namespace) -> None:
     sys.exit(result.returncode)
 
 
+def line_count(value: str) -> int:
+    try:
+        count = int(value)
+    except ValueError:
+        count = -1
+    if count < 0:
+        raise argparse.ArgumentTypeError("must be a whole number of lines, 0 or more")
+    return count
+
+
 def command_logs(options: argparse.Namespace) -> None:
     unit = shlex.quote(f"onekvm-extension-{options.id}*")
     follow = " -f" if options.follow else ""
     remote = (f"journalctl --no-pager -o short-iso -n {int(options.lines)}{follow} "
               f"-u {unit} -u onekvm-extension-host.service")
-    run_remote(options, remote, tty=options.follow, check=False)
+    # Ending a followed journal with Ctrl-C is not an error.
+    run_remote(options, remote, tty=options.follow, check=not options.follow)
 
 
 SCREEN_BUS = "org.onekvm.ScreenDisplay /org/onekvm/ScreenDisplay org.onekvm.ScreenDisplay"
@@ -700,7 +711,7 @@ def main() -> None:
     logs = commands.add_parser("logs", help="show the extension and extension host journal")
     add_device_arguments(logs)
     logs.add_argument("id")
-    logs.add_argument("-n", "--lines", type=int, default=100)
+    logs.add_argument("-n", "--lines", type=line_count, default=100, help="number of lines (default: 100)")
     logs.add_argument("-f", "--follow", action="store_true")
     logs.set_defaults(handler=command_logs)
 

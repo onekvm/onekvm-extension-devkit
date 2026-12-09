@@ -200,6 +200,11 @@ class ScaffoldTests(unittest.TestCase):
         result = run(TOOL, "register", moved, "--distro", distro)
         self.assertNotEqual(result.returncode, 0)
 
+    def test_logs_rejects_negative_line_counts_before_connecting(self):
+        result = run(TOOL, "logs", "nobody@invalid.", "weather", "-n", "-2")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("0 or more", result.stderr)
+
     def test_package_identity_reads_ipk_and_ipks(self):
         tool = load_tool()
         control = io.BytesIO()
