@@ -298,7 +298,7 @@ ONEKVM_DEBUG_WORKTREES={repository} make ONEKVM_MACHINE=<machine> build extensio
 ../onekvm-extension-devkit/tools/onekvm-ext logs root@<device IP> {options.id}
 ```
 
-Open **Extensions → {options.name}** in the web UI to see the counter.{screen_steps}
+Open **Plugins → {options.name}** in the web UI to see the counter.{screen_steps}
 ## License
 
 MIT. See [LICENSE](LICENSE).

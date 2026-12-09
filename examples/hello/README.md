@@ -18,13 +18,17 @@ reset it, and the **Step** setting chooses how much each press adds.
 
 ## Build
 
-Keep this repository next to `onekvm-distro` and `onekvm-extension-devkit` in
-one workspace directory, then register it once and build its IPK:
+This copy lives inside the devkit, so the devkit repository is the component
+that the distro builds (its `oe-recipes/` layer has a recipe for this example).
+A repository created with `onekvm-ext new` registers and builds itself instead;
+see its own README.
 
 ```sh
-../onekvm-extension-devkit/tools/onekvm-ext register .
+# from the devkit checkout, next to onekvm-distro
+tools/onekvm-ext register . --key devkit
 cd ../onekvm-distro
-ONEKVM_DEBUG_WORKTREES=hello make ONEKVM_MACHINE=<machine> build extension example-hello
+ONEKVM_DEBUG_WORKTREES=onekvm-extension-devkit \
+  make ONEKVM_MACHINE=<machine> build extension onekvm-extension-example-hello
 ```
 
 `make config show` prints the build directory; the IPK is in
@@ -33,12 +37,12 @@ ONEKVM_DEBUG_WORKTREES=hello make ONEKVM_MACHINE=<machine> build extension examp
 ## Try it on a development device
 
 ```sh
-../onekvm-extension-devkit/tools/onekvm-ext deploy root@<device IP> <path to the IPK>
-../onekvm-extension-devkit/tools/onekvm-ext invoke root@<device IP> example-hello increment
-../onekvm-extension-devkit/tools/onekvm-ext logs root@<device IP> example-hello
+tools/onekvm-ext deploy root@<device IP> <path to the IPK>
+tools/onekvm-ext invoke root@<device IP> example-hello increment
+tools/onekvm-ext logs root@<device IP> example-hello
 ```
 
-Open **Extensions → Hello** in the web UI to see the counter.
+Open **Plugins → Hello** in the web UI to see the counter.
 On a device with a screen, open the App list and choose **Hello**. Turn the knob or tap to select an action.
 
 ## License
