@@ -1,0 +1,133 @@
+# 实机调试
+
+[English](debugging.md) | 简体中文
+
+请使用可重置的设备。在设备上安装开发版本需要 root 权限。
+
+## 准备设备
+
+1. 以管理员身份登录 Web 界面。
+2. 打开 **高级设置 → 服务 → SSH 设置**，在 **允许的 SSH 公钥** 中添加公钥并保存。
+   SSH 仅支持公钥登录，列表为空时无法通过 SSH 登录。确认 SSH 服务正在运行。
+3. 运行 `ssh root@<device IP> onekvm-extension list` 检查能否登录。
+
+`onekvm-ext` 会调用你平时使用的 `ssh` 客户端。需要时在命令名后加上 `-p <port>` 或 `-i <key file>`，
+也可以在 `~/.ssh/config` 中配置主机别名。
+
+## 安装开发版本
+
+设备默认只安装签名的包。root 可以在本次开机期间允许安装本地未签名包。
+`onekvm-ext deploy` 会临时启用此选项，以完成一次安装。
+
+```sh
+tools/onekvm-ext deploy root@<device IP> onekvm-extension-weather_0.1.0-r0.debug20261209101500_aarch64_cortex-a53.ipk
+```
+
+此命令以流式传输将软件包发到设备，并在设备上执行以下命令。
+
+```sh
+install -m 0600 /dev/null /run/onekvm/allow-unsigned-extension-packages
+onekvm-extension install-local --enable-after-install=true < package.ipk
+rm -f /run/onekvm/allow-unsigned-extension-packages
+onekvm-extension status <id>
+```
+
+加上 `--no-enable` 可在安装后保持禁用。`/run/onekvm` 下的标记文件存在时，Web 界面中的
+**插件 → 安装本地 IPK 或 IPKS** 也接受未签名包，大小上限为 32 MiB。重启会移除此文件。
+
+## 编辑、构建和安装
+
+1. 编辑插件。
+2. 使用 `ONEKVM_DEBUG_WORKTREES=<repository> make ONEKVM_MACHINE=<machine> build extension <key>` 构建工作树。
+3. 运行 `tools/onekvm-ext deploy root@<device IP> <new IPK>` 安装新版本。
+4. 按下文说明检查结果。
+
+| 组成 | 安装新版本后 |
+| --- | --- |
+| 命令方法 | 下次调用会运行新版程序 |
+| 服务和控制器 | 宿主会用新版本重启它们 |
+| Web 页面 | 离开页面后重新打开即可，页面文件没有缓存 |
+| 屏幕 App | 返回 App 列表并重新打开 App，即可启动新的程序包 |
+| 屏幕小组件和主屏 | 程序包变化后会自动重新加载 |
+
+## 检查
+
+| 命令 | 显示内容 |
+| --- | --- |
+| `tools/onekvm-ext status <dest> [<id>]` | 已安装版本、启用状态和健康状态 |
+| `tools/onekvm-ext invoke <dest> <id> <method> ['<json>']` | 与 Web 页面使用相同方式调用方法，并输出 JSON 结果 |
+| `tools/onekvm-ext logs <dest> <id> [-n 200] [-f]` | 插件各单元和扩展宿主的 journal 日志 |
+| `tools/onekvm-ext screen <dest>` | 屏幕 App 注册错误、App 故障和目录错误 |
+
+也可以直接在设备上运行以下命令。
+
+```sh
+onekvm-extension list
+onekvm-extension detail <id>            # 清单、状态和方法
+onekvm-extension health <id>
+printf '{"amount":2}' | onekvm-extension invoke <id> <method>
+echo '{"settings":{"step":3}}' | onekvm-extension configure <id>
+onekvm-extension restart <id>
+systemctl status 'onekvm-extension-<id>*'
+journalctl -u 'onekvm-extension-<id>*' -u onekvm-extension-host.service -f
+```
+
+主进程在 `onekvm-extension-<id>.service` 中运行，使用套接字激活时还有 `onekvm-extension-<id>.socket`。
+命令方法在 `onekvm-extension-<id>@helper.service` 中运行。
+`systemctl list-units 'onekvm-extension-<id>*'` 会列出所有这些单元。
+`configure` 接收 `{"settings": {...}}`，还可以传入 `"enabled": true|false`。
+
+## 手动运行方法
+
+命令方法从标准输入读取请求 JSON，通过命令行接收已声明的非机密参数，然后输出一个 JSON 值。
+可用相同的环境直接运行程序，单独测试方法。
+
+```sh
+mkdir -p /tmp/ext-data /tmp/ext-config
+printf '{"step":2}' >/tmp/ext-config/config.json
+printf '{}' | ONEKVM_EXTENSION_DATA=/tmp/ext-data \
+  ONEKVM_EXTENSION_CONFIG=/tmp/ext-config \
+  /data/onekvm/apps/<id>/<version>/bin/<program> increment
+```
+
+通过宿主运行时，程序以专用用户身份运行，受清单中的 `resource_limits` 限制。
+已安装的版本目录为只读，只有 `$ONEKVM_EXTENSION_DATA` 可写。
+手动运行成功、通过宿主调用却失败时，常见原因有向数据目录之外写入、超过内存限制（journal 会记录 OOM 终止），
+或输出了多个 JSON 值。
+
+## Web 页面
+
+在插件页面打开浏览器开发者工具。页面脚本加载时抛出的错误会出现在控制台中。
+`props.host.invoke()` 失败时，Promise 会带着宿主返回的错误消息被拒绝。
+离开页面后重新打开，页面脚本会再次加载。
+
+## 屏幕 App
+
+- `tools/onekvm-ext screen <dest>` 会列出 App 未注册的原因，例如缺少 `icon.bin` 或 `required_features`
+  中有未知项，并显示近期的沙箱内程序故障。
+- 在 Web 界面中打开 **屏幕显示 → 远程操作**，可查看设备的实际屏幕画面，并进行触摸和旋钮操作。
+- **屏幕显示 → 开发者** 可查看运行中的 App 的组件树、控制台输出和错误，执行 JavaScript 表达式，以及暂停或逐帧运行。
+
+详见[屏幕 App](screen.zh-CN.md#调试)。
+
+## 常见问题
+
+| 现象 | 原因和解决办法 |
+| --- | --- |
+| `install-local` 拒绝未签名包 | 缺少标记文件。使用 `onekvm-ext deploy`，或先以 root 身份创建文件 |
+| 安装失败并提示架构错误 | 为设备对应的机型构建，见[开发环境](environment.zh-CN.md#机型) |
+| 方法返回 `decode method response` | 程序未向标准输出写内容，或写入了普通文本或多个 JSON 值。请将诊断信息写到标准错误 |
+| 方法超时 | 默认上限是 10 秒，`timeout_seconds` 最大可设为 30。将耗时任务移到服务中 |
+| `method … is unavailable while extension … is disabled` | 启用插件或设置 `available_when_disabled` |
+| 页面仍显示旧版本 | 离开页面后重新打开，宿主只提供已安装的版本 |
+| 屏幕上没有 App | 检查 `onekvm-ext screen` 的输出，并确认插件已启用 |
+| App 显示 `?` 或空方框 | 程序包中的字体缺少字符，见[屏幕 App](screen.zh-CN.md#文字与字体) |
+
+## 清理
+
+```sh
+ssh root@<device IP> onekvm-extension remove <id>   # 保留设置和数据
+ssh root@<device IP> onekvm-extension purge <id>    # 同时删除设置和数据
+```
+
+如果手动创建了 `/run/onekvm/allow-unsigned-extension-packages`，请删除该文件或重启设备。

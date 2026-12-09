@@ -1,54 +1,87 @@
-# OneKVM 扩展开发指南
+# 插件运行时
 
-[English](development.md)
+[English](runtime.md) | 简体中文
 
-## 推荐仓库结构
+## 仓库结构
+
+`onekvm-ext new` 会创建以下目录结构。
 
 ```text
-onekvm-extension-example/
-├── CMakeLists.txt 或 Makefile
+onekvm-extension-<id>/
 ├── LICENSE
 ├── README.md
-├── manifest.json.in
-├── src/ 或 bin/
-├── tests/
-└── web/
+├── Makefile            构建和安装规则（或 CMakeLists.txt）
+├── manifest.json.in    含 @VERSION@ 和 @ARCH@ 的清单
+├── bin/ or src/        命令方法和服务
+├── web/                页面资源
+├── screen-app/         可选的屏幕 App
+└── oe-recipes/         包含配方的 OpenEmbedded 层
 ```
 
-扩展仓库负责构建并安装完整载荷；发行版配方传入 `VERSION`、`ARCH`、
-`DESTDIR` 和最终扩展前缀。
+仓库负责构建和安装插件的全部内容。配方将 `VERSION`、`ARCH`、`DESTDIR` 和安装前缀
+`/data/onekvm/apps/<id>/<version>` 传给仓库的安装目标。
 
-## 选择运行模型
+## 选择运行模式
 
-| 模型 | 适用场景 | 主要 manifest 字段 |
+| 模式 | 适用场景 | 主要清单字段 |
 | --- | --- | --- |
-| 静态/HTML | Core 只需要提供随包浏览器资源 | `page`、可选 `file` 路由、简单健康检查程序 |
-| 命令方法 | UI/API 需要短生命周期的随包 CLI | `methods[].name`、`command`、`args`；常驻进程可另加 `entrypoint` |
-| 旧式服务 | 一个常驻进程可以管理完整生命周期 | `entrypoint`、可选 `settings_reload` 和 `lifecycle` |
-| Controller | 设置或方法需要管理多个命名进程/动作 | `controller`、`methods`、`services` |
-| Protocol | 网络协议消费 OneKVM 音视频 | `kind: protocol`、`network`、媒体能力 |
+| 静态页面 / HTML | Core 只需提供软件包内的浏览器资源 | `page`、可选的 `file` 路由和简单的健康检查程序 |
+| 命令方法 | UI 或 API 需要调用软件包内的短时命令行程序 | `methods[].name`、`command` 和 `args`，常驻进程可另加 `entrypoint` |
+| 旧式服务 | 一个常驻进程可以管理自己的生命周期 | `entrypoint`，可选 `settings_reload` 和 `lifecycle` |
+| 控制器 | 设置或方法需要管理多个具名的进程或操作 | `controller`、`methods` 和 `services` |
+| 协议 | 网络协议需要使用 OneKVM 音视频 | `kind: protocol`、`network` 和媒体能力 |
 
-普通设置优先使用宿主渲染的 `layout` 页面；只有 UI 需要复杂状态、校验或
-公开方法调用时才使用 Vue 页面。命令方法按照声明的类型校验 `invoke()` 请求，
-依次把参数追加到命令，并直接返回 CLI 的 JSON stdout。
+普通设置优先使用由宿主渲染的 `layout` 页面。
+界面需要更复杂的状态、校验或方法调用时，再使用 Vue 页面。
 
-## 页面 Renderer
+## 命令方法
+
+每次调用命令方法时，宿主会运行软件包中的程序，无需常驻进程。
+即使完全没有配置 `entrypoint`、`controller` 或 `healthcheck`，插件也能启用。
+
+```json
+"methods": [
+  {"name": "status", "command": ["bin/weather", "status"]},
+  {
+    "name": "set_city",
+    "command": ["bin/weather", "set-city"],
+    "args": [
+      {"name": "city", "type": "string", "required": true},
+      {"name": "api_key", "type": "string", "required": false, "secret": true}
+    ],
+    "timeout_seconds": 15,
+    "writes_userdata": true
+  }
+]
+```
+
+宿主按以下步骤处理每次调用。
+
+1. 拒绝含有未知字段、缺少必填字段或字段类型有误的请求。支持 `string`、`integer`、`number` 和 `boolean`，必填参数排在前面。
+2. 按声明顺序将非机密参数值追加到 `command`。命令行参数中不会出现机密值。
+3. 在插件的沙箱中运行程序，通过标准输入传入完整的请求 JSON，并返回程序在标准输出中写入的单个 JSON 值。
+
+即使不使用标准输入，也要将其读完。将诊断信息写到标准错误。输入和输出各自限制为 1 MiB。
+默认超时为 10 秒，`timeout_seconds` 可设为 1 到 30 秒。
+方法会修改数据目录中的文件时，请设置 `writes_userdata`，这样宿主会让它与软件包变更串行执行。
+插件被禁用时，只有将 `available_when_disabled` 设为 `true` 的方法才会接受调用。
+协议详见 [extension-command-method-v1](https://github.com/onekvm/onekvm-extension-host/blob/main/docs/extension-command-method-v1.md)。
+
+## 页面渲染方式
 
 ### HTML
 
-宿主加载 `web/` 下随包安装的 `.html` 文件。只有还需要独立访问 URL 时才
-额外声明 `file` 路由。`auth: session` 使用 Core 会话保护。`passthrough`
-只透传 `Authorization` 头，由扩展自己检查。
+宿主加载软件包中 `web/` 下的一个 `.html` 文件。只有用户还需要独立 URL 时，才另行声明 `file` 路由。
+使用 `auth: session` 启用 Core 会话保护。`passthrough` 仅转发 `Authorization` 请求头，由插件自行校验。
 
 ### Layout
 
-宿主直接根据 `settings_schema` 和 `web/page.json` 生成表单，这是体积最小、
-一致性最好的方案。Layout 文档包含版本、列数，以及列出设置名的本地化
-Section。
+宿主直接根据 `settings_schema` 和 `web/page.json` 生成表单。这种方式所需内容最少，界面也最统一。
+布局文档包含版本、列数和已本地化的分组，各组列出对应的设置项名称。
 
 ### Vue
 
-不要重复打包 Vue 或 Naive UI。使用宿主运行时注册组件：
+使用宿主运行时注册组件。请勿在插件内打包 Vue 或 Naive UI。
 
 ```js
 (() => {
@@ -69,25 +102,23 @@ Section。
 })()
 ```
 
-页面 Host 提供：
+页面宿主提供以下属性和方法。
 
-- `extension`：响应式扩展状态和设置
-- `getStatus()`：当前 OneKVM 状态
-- `assetURL(path)`：带扩展版本的随包资源 URL
-- `invoke(method, payload)`：调用已声明 Controller 方法
-- `registerSettings(adapter)`：把自定义设置接入宿主保存/重置流程
-- `saveSettings()`：请求保存设置
+- `extension` 提供响应式的插件状态和设置。
+- `getStatus()` 获取当前 OneKVM 状态。
+- `assetURL(path)` 获取软件包中带版本的资源 URL。
+- `invoke(method, payload)` 调用已声明的控制器方法。
+- `registerSettings(adapter)` 将自定义设置接入宿主的 **保存** 和 **Reset** 流程。
+- `saveSettings()` 请求保存设置。
 
-使用 `runtime.i18n.createMessages()` 或 `createTranslator()`，至少提供
-英文/default、简体中文和繁体中文词典。扩展文字保留在扩展内部，不要写入
-OneKVM UI。
+使用 `runtime.i18n.createMessages()` 或 `createTranslator()`，至少提供英文（默认）、简体中文和繁体中文文案表。
+将所有插件文案保留在插件内部。请勿将它们添加到 OneKVM UI。
 
-## Controller 工作流
+## 控制器工作流程
 
-Controller 是短生命周期进程：从 stdin 读取一个事件，在 stdout 输出一个
-JSON 计划，诊断信息写到 stderr。
+控制器以短时进程运行。只从标准输入读取一个事件，只向标准输出写入一个 JSON 执行计划，并将诊断信息写到标准错误。
 
-事件总是包含：
+事件始终包含以下字段。
 
 ```json
 {
@@ -102,10 +133,9 @@ JSON 计划，诊断信息写到 stderr。
 }
 ```
 
-`invoke` 事件还包含 `method` 和 `request`；Reconcile 事件可能包含
-`core_generation`。
+`invoke` 事件还包含 `method` 和 `request`。协调状态时可能包含 `core_generation`。
 
-返回声明式动作，不要直接调用 systemd：
+返回声明式操作，由宿主调用 systemd。
 
 ```json
 {
@@ -122,25 +152,24 @@ JSON 计划，诊断信息写到 stderr。
 }
 ```
 
-`ensure` 遇到已经运行的实例时会保持原进程不变。如果设置必须立即生效，
-应像示例一样先返回 `remove`，再返回 `ensure`。以幂等方式处理 `enable`、
-`disable`、`config_changed` 和 `reconcile`；扩展停用时移除所有受管实例。
+`ensure` 会保留已在运行的实例原状。需要让设置立即生效时，按控制器示例先返回 `remove`，再返回 `ensure`。
+对 `enable`、`disable`、`config_changed` 和 `reconcile` 的处理应是幂等的。
+禁用时移除所有受管实例。
 
 ## 配置与状态
 
 - 从 `$ONEKVM_EXTENSION_CONFIG/config.json` 读取设置。
-- 将持久状态写到 `$ONEKVM_EXTENSION_DATA`。
-- 在 `$ONEKVM_EXTENSION_SOCKET` 下创建 Unix Socket。
-- 将安装后的扩展根目录视为只读。
-- 不要把 Token 或密码写入命令参数、stdout 或日志。
+- 将持久化状态存放在 `$ONEKVM_EXTENSION_DATA` 下。
+- 在 `$ONEKVM_EXTENSION_SOCKET` 下创建 Unix 套接字。
+- 将已安装插件的根目录视为只读。
+- 请勿将令牌或密码写入命令参数、标准输出或日志。
 
-设置文件会原子替换。监控配置的进程应监控目录，并在替换后重新打开
-`config.json`，不能永久持有旧文件描述符。
+设置以原子方式写入。需要监听配置的进程应监视目录，并在文件被替换后重新打开 `config.json`，避免长期使用同一个文件描述符。
 
 ## 日志
 
-stdout 和 stderr 进入扩展的 systemd journal。需要在 OneKVM 日志页面显示
-受限且带归属的事件时，调用：
+标准输出和标准错误会进入插件的 systemd journal。
+运行以下命令可将一条有长度限制、带来源标识的事件写入 OneKVM 日志页面。
 
 ```sh
 busctl call org.onekvm.Core1 \
@@ -149,13 +178,14 @@ busctl call org.onekvm.Core1 \
   info "worker initialized"
 ```
 
-有效级别为 `trace`、`debug`、`info`、`warn`、`error`。消息长度为 1–4096
-字节，不能包含 NUL。Core 根据发送方 cgroup 判断扩展 ID，不需要传入 ID。
-禁止记录敏感数据。
+有效的日志级别有 `trace`、`debug`、`info`、`warn` 和 `error`。
+每条消息须为 1 至 4096 字节，且不能包含 NUL。
+Core 会根据发送方的 cgroup 确定插件 ID，无需将 ID 作为参数传入。请勿记录机密信息。
 
 ## 构建与安装
 
-Makefile 安装目标可使用以下结构：
+配方调用仓库的构建系统。`do_install` 调用仓库的安装目标，插件内容的安装规则应写在仓库中。
+Makefile 安装目标可按以下方式编写。
 
 ```make
 PREFIX ?= /usr/local
@@ -171,26 +201,42 @@ install:
 		manifest.json.in >$(DESTDIR)$(PREFIX)/manifest.json
 ```
 
-CMake 项目应提供缓存形式的版本和架构变量，使用 `configure_file()`，并安装
-全部运行时资源。不要把载荷安装布局直接写在 `do_install`；配方只负责调用
-项目安装目标。
-
-典型 CMake 配方：
+`onekvm-ext new` 会生成如下配方。
 
 ```bitbake
-SUMMARY = "OneKVM example extension"
-LICENSE = "GPL-3.0-only"
-LIC_FILES_CHKSUM = "file://LICENSE;md5=1ebbd3e34237af26da5dc08a4e440464"
+SUMMARY = "Weather OneKVM extension"
+LICENSE = "MIT"
+LIC_FILES_CHKSUM = "file://LICENSE;md5=<md5 of LICENSE>"
 
-SRC_URI = "git://github.com/onekvm/onekvm-extension-example.git;protocol=https;branch=main"
-SRCREV = "<固定提交>"
+ONEKVM_COMPONENT_GIT_URI ??= "git://github.com/<account>/onekvm-extension-weather.git;protocol=https;branch=main"
+ONEKVM_COMPONENT_SRCREV ??= ""
+SRC_URI = "${ONEKVM_COMPONENT_GIT_URI}"
+SRCREV = "${ONEKVM_COMPONENT_SRCREV}"
 
-inherit cmake pkgconfig onekvm-extension
+inherit onekvm-extension onekvm-screen-app
 
-ONEKVM_EXTENSION_ID = "example"
+ONEKVM_EXTENSION_ID = "weather"
 ONEKVM_EXTENSION_API_VERSION = "2"
-ONEKVM_EXTENSION_MANIFEST_TEMPLATE = "${S}/manifest.json.in"
 
+do_configure[noexec] = "1"
+
+do_compile() {
+    oe_runmake -C ${S} BUILD_DIR=${B}/build
+}
+
+do_install() {
+    oe_runmake -C ${S} install BUILD_DIR=${B}/build \
+        DESTDIR=${D} PREFIX=${ONEKVM_EXTENSION_ROOT} \
+        VERSION=${PV} ARCH=${TARGET_ARCH}
+}
+```
+
+组件锁文件指定源码 URL 和提交。工作树构建直接使用已检出的源码。
+如果插件没有屏幕 App，移除 `onekvm-screen-app`。
+
+使用 CMake 时，通过 `inherit cmake` 继承构建类，并按以下方式传入前缀、版本和架构。
+
+```bitbake
 EXTRA_OECMAKE += " \
     -DCMAKE_INSTALL_PREFIX=${ONEKVM_EXTENSION_ROOT} \
     -DONEKVM_EXTENSION_VERSION=${PV} \
@@ -198,54 +244,56 @@ EXTRA_OECMAKE += " \
 "
 ```
 
-基于 Makefile 的项目使用
-`oe_runmake install DESTDIR=${D} PREFIX=${ONEKVM_EXTENSION_ROOT}`。
+用 `configure_file(... @ONLY)` 生成清单。Rust（`inherit cargo`）、Go 和其他 OE 构建类的用法相同，
+使用配方的工具链构建，并安装到 `${ONEKVM_EXTENSION_ROOT}` 下。
+
+使用 npm 或 pnpm 构建页面（Vite、Vue 单文件组件）时，在配方中 `inherit onekvm-web`，在 `do_compile` 开头调用
+`onekvm_web_build`，并让安装目标从 `${ONEKVM_WEB_BUILD_DIR}/<output directory>` 读取产物。
+提交锁文件，让 Git 忽略构建产物。`ONEKVM_WEB_SCRIPT` 指定要运行的软件包脚本，默认为 `build:web`。
+
+`onekvm-extension` 类打包插件根目录下的所有内容，生成名为 `onekvm-extension-<id>` 的 gzip 压缩 IPK，并执行插件 QA 检查。
+它会校验清单，并确认清单引用的每个文件都存在。
 
 ### NanoKVM 原生代码
 
-NanoKVM 的 C906 核心没有 `fence.tso` 指令。GCC 对每个 acquire-release
-屏障都生成这条指令，包括 libstdc++ 在 `shared_ptr` 释放最后一个引用处内联的
-那一条。为 NanoKVM 编译 C 和 C++ 代码时加 `-mno-fence-tso`，改为生成
-`fence rw,rw`。OE 配方经 NanoKVM 机型调优在 `CC` 和 `CXX` 里自带这个开关，
-构建系统应使用配方传入的编译器，不要换成自己的。OE 之外的工具链需自行加上。
+NanoKVM 的 C906 处理器核心没有 `fence.tso` 指令。GCC 会为每个 acquire-release 内存屏障生成该指令，
+包括 `shared_ptr` 释放最后一个引用时 libstdc++ 内联的内存屏障。
+为 NanoKVM 编译 C 和 C++ 代码时，使用 `-mno-fence-tso` 来生成 `fence rw,rw` 指令。
+OE 配方通过 NanoKVM 的机型调优配置将此选项加入 `CC` 和 `CXX`。构建系统应使用配方传入的编译器。
+在 OE 之外使用工具链时，需要自行添加此选项。
 
-残留的 `fence.tso` 每执行一次就陷入固件一次：当前 NanoKVM 固件模拟一次约需
-330 ns，而 `fence rw,rw` 约 1 ns；仍是原厂固件的设备会以 `SIGILL` 终止进程。
-Rust（LLVM）对 acquire-release 屏障也生成这条指令，且无法关闭。NanoKVM
-构建会给出 `fence-tso` QA 警告，列出包名、文件和条数。
+每条残留的 `fence.tso` 指令每次执行时都会触发陷入，将控制权交给固件。
+当前 NanoKVM 固件模拟该指令约需 330 ns，执行 `fence rw,rw` 则约需 1 ns。
+仍使用厂商固件的设备会以 `SIGILL` 终止进程。Rust（LLVM）会为 acquire-release 内存屏障生成该指令，且没有选项可以禁止生成。
+NanoKVM 构建的 `fence-tso` QA 警告会列出软件包、文件和指令数量。
 
-## 只读运行时镜像打包
+## 打包只读运行时镜像
 
-API v2 扩展可在配方 `inherit` 的 `onekvm-extension` 之后加入
-`onekvm-extension-runtime-image`。源清单、网页文件和清单引用的可执行启动程序
-仍安装到 `${D}${ONEKVM_EXTENSION_ROOT}`。同一安装目标将私有程序、库和资源分别放入
-`${ONEKVM_EXTENSION_RUNTIME_IMAGE_ROOT}${ONEKVM_EXTENSION_RUNTIME_PREFIX}` 下的
-`bin/`、`lib/`、`share/`。使用普通文件及可读、可遍历的目录。用户状态继续写入扩展数据
-目录，系统共享依赖仍按原流程声明。镜像内 ELF 所需的系统共享库必须显式加入 `RDEPENDS`，
-因为 OE 只检查外层 IPK。
+对 API v2 插件，在配方的 `inherit` 行中将 `onekvm-extension-runtime-image` 加在 `onekvm-extension` 之后。
+源清单、Web 资源和清单引用的可执行启动程序仍放在常规安装目录树 `${D}${ONEKVM_EXTENSION_ROOT}` 中。
+在同一个安装目标中，将私有程序、库和数据分别放到
+`${ONEKVM_EXTENSION_RUNTIME_IMAGE_ROOT}${ONEKVM_EXTENSION_RUNTIME_PREFIX}` 下的 `bin/`、`lib/` 和 `share/`。
+使用普通文件，并确保目录可读且可遍历。应用状态保留在插件的数据目录中，共用的系统依赖仍按常规方式声明。
+OE 检查的是外层 IPK，因此要在 `RDEPENDS` 中显式声明镜像内 ELF 文件需要的共享库。
 
-启动程序使用 `/usr/lib/onekvm/extensions/<id>/` 下的绝对路径。私有共享库可使用
-`$ORIGIN/../lib` 等程序专用查找路径。宿主管理的扩展进程运行期间可以访问只读运行时树。
-构建会生成 `runtime/<id>.raw`，并在打包清单 `manifest.json` 中写入路径及 SHA-256。
-源清单省略 `runtime_image`。构建时选择将安装此包的目标机型和系统版本。
+在启动程序中使用 `/usr/lib/onekvm/extensions/<id>/` 下的绝对路径。
+私有共享库应使用应用专用的查找路径，例如 `$ORIGIN/../lib`。
+受管的插件进程在运行时可访问只读的运行时目录树。构建会生成 `runtime/<id>.raw`，并将其 SHA-256 写入打包后的
+`manifest.json`。请勿在源清单中填写 `runtime_image`。构建时使用与安装设备相同的目标和系统版本。
 
-照常运行 `make ONEKVM_MACHINE=<机型> build extension <ID>`，再用 `make feed stage`
-和现有发布流程生成签名软件包源。系统提供 `onekvm-extension-runtime-image` 时，可从
-插件市场安装，也可运行 `onekvm-extension install <ID>`。旧系统需先安装签名系统更新。
-小型混合 IPK 也可随发布者签名的 IPKS v2 分发。超过 32 MiB 本地上传上限的包使用签名源。
-SquashFS 镜像最多 240 MiB。升级时需为下载、安装和回退数据保留空间。
-见[完整样例](../examples/runtime-image/README.md)。
+照常运行 `make ONEKVM_MACHINE=<machine> build extension <key>`。
+在提供 `onekvm-extension-runtime-image` 的目标镜像上，可以从软件源安装，开发时也可使用 `onekvm-ext deploy`。
+超过本地上传上限 32 MiB 的软件包请通过软件源安装。SquashFS 镜像最多为 240 MiB。
+升级时请为下载的软件包、安装后的软件包和回滚数据预留磁盘空间。见[完整示例](../examples/runtime-image/README.md)和[发布](release.zh-CN.md)。
 
-## 测试与发布检查表
+## 测试与发布检查清单
 
-1. 使用具体架构和版本运行 manifest 校验器。
-2. 开启警告构建，并运行单元测试、Controller 测试和 UI 语法检查。
-3. 暂存安装树，确认所有引用文件存在且可执行文件具有执行位。
-4. 检查 manifest、service、setting、layout 和 Vue 词典中的 `default`、`zh`、
-   `zh-TW`。
-5. 确认权限与能力列表保持最小。
-6. 测试启用、停用、更新设置、Reconcile、健康检查和每个公开方法。
-7. `web/` 发生变化时提升扩展版本。
-8. 按需更新 OE 配方的 `SRCREV`、许可证 checksum 和软件包 revision/version。
-9. 运行 `onekvm-extension` OE QA 并构建最终 IPK/IPKS。
-10. 只有维护者明确要求时才 commit 或 push。
+1. 运行 `tools/onekvm-ext check`，检查清单、图标、标题和许可证校验和。
+2. 启用警告进行构建，并运行单元测试、控制器测试和 UI 语法测试。
+3. 将文件放入待打包的安装目录树，确认所有引用的文件都存在，并确认可执行文件有执行权限。
+4. 核对清单、服务、设置、布局和 Vue 文案表中的 `default`、`zh` 和 `zh-TW` 文案。
+5. 确认权限和能力列表仅包含必需项。
+6. 测试启用、禁用、更新配置、协调状态、健康检查和每个方法。
+7. `web/` 发生变化时提升插件版本号。
+8. 更新许可证校验和及配方版本，并在组件锁文件中注册发布提交。
+9. 构建固定提交的发布 IPK。构建时会一并运行 `onekvm-extension` QA 检查。
