@@ -15,18 +15,18 @@ Ask the user only two things up front: what to build, and access to the
 device. Find out everything else yourself: look at the device, choose the
 names and the build path, and tell the user what you chose.
 
-Ask with your question tool (`AskUserQuestion` in Claude Code, or your
-agent's equivalent), not as plain text, and offer answers to pick from. Ask
-again only when you cannot go on without the user: host software is missing,
-you need `sudo`, or the feature is unclear.
+Ask what to build as a plain question and let the user type the answer.
+Ask everything else with your question tool (`AskUserQuestion` in Claude
+Code, or your agent's equivalent) and offer answers to pick from. Ask again
+only when you cannot go on without the user: host software is missing, you
+need `sudo`, or the feature is unclear.
 
 Never flash images, change partitions or reboot the device.
 
 ## Steps
 
-1. **What to build.** Ask one question: what should the extension do?
-   Offer "Start from the example counter" and two or three short ideas; the
-   user can type their own.
+1. **What to build.** Ask "What should the extension do?" in plain text,
+   without options, and wait for the answer.
 2. **Access.** Find the user's SSH public key (`~/.ssh/id_ed25519.pub` or
    another `*.pub`; if there is none, create an ed25519 key). Show it and
    ask one question for the device IP address and permission to install
