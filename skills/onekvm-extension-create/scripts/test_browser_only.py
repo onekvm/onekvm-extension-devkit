@@ -49,7 +49,6 @@ class BrowserOnlyTests(unittest.TestCase):
         manifest["permissions"] = ["network"]
         errors = Validator(manifest).validate()
         self.assertTrue(any("resource_limits" in error for error in errors))
-        self.assertTrue(any("healthcheck" in error for error in errors))
 
     def test_healthcheck_still_needs_process_limits(self):
         self.manifest["healthcheck"] = {

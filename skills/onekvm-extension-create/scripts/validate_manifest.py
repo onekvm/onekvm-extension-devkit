@@ -667,7 +667,7 @@ class Validator:
             normalized_methods = []
         method_names = set()
         for spec in normalized_methods:
-            if not isinstance(spec, dict) or set(spec) - {"name", "available_when_disabled", "command", "arguments", "timeout_seconds"}:
+            if not isinstance(spec, dict) or set(spec) - {"name", "available_when_disabled", "command", "args", "timeout_seconds", "writes_userdata"}:
                 self.error("method contains invalid fields")
                 continue
             name = spec.get("name")
@@ -693,8 +693,7 @@ class Validator:
                 timeout = spec["timeout_seconds"]
                 if not isinstance(timeout, int) or isinstance(timeout, bool) or not 1 <= timeout <= 30:
                     self.error(f"method {name!r} timeout_seconds must be from 1 to 30")
-            if "arguments" in spec and not isinstance(spec["arguments"], list):
-                self.error(f"method {name!r} arguments must be an array")
+            self.method_arguments(name, spec.get("args", []))
         if doc.get("settings_reload", "") not in {"", "watch"}:
             self.error("settings_reload must be omitted or watch")
 
@@ -734,8 +733,8 @@ class Validator:
                 self.error("resource_limits.limit_nofile is out of range")
 
         health = doc.get("healthcheck")
-        if no_device_process and "healthcheck" not in doc:
-            pass
+        if "healthcheck" not in doc:
+            pass  # Optional: the host only runs a declared check.
         elif not isinstance(health, dict) or set(health) != {"type", "command", "timeout_seconds"} or health.get("type") != "exec":
             self.error("healthcheck must contain type=exec, command, and timeout_seconds")
         else:
@@ -745,8 +744,8 @@ class Validator:
             else:
                 self.safe_path(command[0], "healthcheck.command[0]")
             timeout = health.get("timeout_seconds")
-            if not isinstance(timeout, int) or isinstance(timeout, bool) or not 1 <= timeout <= 60:
-                self.error("healthcheck.timeout_seconds must be from 1 to 60")
+            if not isinstance(timeout, int) or isinstance(timeout, bool) or not 1 <= timeout <= 30:
+                self.error("healthcheck.timeout_seconds must be from 1 to 30")
 
         if self.payload_root is not None:
             executables = [doc["entrypoint"]] if doc.get("entrypoint") else []
@@ -757,6 +756,9 @@ class Validator:
             for command in lifecycle.values():
                 if isinstance(command, list) and command:
                     executables.append(command[0])
+            for spec in normalized_methods:
+                if isinstance(spec, dict) and isinstance(spec.get("command"), list) and spec["command"]:
+                    executables.append(spec["command"][0])
             for relative in executables:
                 if isinstance(relative, str):
                     file = self.payload_root / relative
@@ -767,6 +769,32 @@ class Validator:
             if isinstance(toolbar, dict) and isinstance(toolbar.get("entrypoint"), str) and not (self.payload_root / toolbar["entrypoint"]).is_file():
                 self.error(f"payload toolbar {toolbar['entrypoint']!r} is missing")
         return self.errors
+
+    def method_arguments(self, name: Any, arguments: Any) -> None:
+        """Command arguments follow the host's command method protocol v1."""
+        if not isinstance(arguments, list):
+            self.error(f"method {name!r} args must be an array")
+            return
+        seen: set[str] = set()
+        optional_seen = False
+        for argument in arguments:
+            if (not isinstance(argument, dict) or set(argument) - {"name", "type", "required", "secret"}
+                    or not {"name", "type", "required"}.issubset(argument)):
+                self.error(f"method {name!r} has an invalid argument")
+                continue
+            secret = argument.get("secret", False)
+            if (not isinstance(argument["name"], str) or not METHOD.fullmatch(argument["name"])
+                    or argument["name"] in seen
+                    or argument["type"] not in SETTING_TYPES
+                    or not isinstance(argument["required"], bool) or not isinstance(secret, bool)
+                    or (secret and argument["type"] != "string")):
+                self.error(f"method {name!r} argument {argument.get('name')!r} is invalid")
+                continue
+            if not secret and optional_seen and argument["required"]:
+                self.error(f"method {name!r} required argument follows an optional argument")
+            if not secret:
+                optional_seen = optional_seen or not argument["required"]
+            seen.add(argument["name"])
 
     def contributions(self, doc: dict[str, Any]) -> None:
         point_pattern = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}\.[a-z0-9][a-z0-9-]{0,62}$")
