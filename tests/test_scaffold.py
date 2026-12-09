@@ -1,0 +1,235 @@
+"""Exercise tools/onekvm-ext without a build container or a device.
+
+Run from the repository root: make test
+"""
+
+import filecmp
+import gzip
+import importlib.machinery
+import importlib.util
+import io
+import json
+import os
+from pathlib import Path
+import shutil
+import struct
+import subprocess
+import sys
+import tarfile
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+TOOL = ROOT / "tools/onekvm-ext"
+sys.path.insert(0, str(ROOT / "skills/onekvm-extension-create/scripts"))
+from validate_manifest import Validator  # noqa: E402
+
+
+def load_tool():
+    loader = importlib.machinery.SourceFileLoader("onekvm_ext", str(TOOL))
+    spec = importlib.util.spec_from_loader("onekvm_ext", loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
+
+
+def run(*arguments, cwd=None, env=None, stdin=None):
+    return subprocess.run([*map(str, arguments)], cwd=cwd, env=env, input=stdin,
+                          text=True, capture_output=True, check=False)
+
+
+class ScaffoldTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix="onekvm-ext-test-")
+        self.addCleanup(self.temp.cleanup)
+        self.directory = Path(self.temp.name)
+
+    def new(self, name, *options):
+        target = self.directory / name
+        result = run(TOOL, "new", target, "--no-git", *options)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return target
+
+    def check(self, target):
+        result = run(TOOL, "check", target)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def stage(self, target, *make_arguments):
+        stage = self.directory / f"stage-{target.name}"
+        result = run("make", "-s", "-C", target, "install", f"DESTDIR={stage}", "PREFIX=/ext",
+                     "VERSION=0.1.0", "ARCH=x86_64", f"BUILD_DIR={self.directory / ('build-' + target.name)}",
+                     *make_arguments)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        root = stage / "ext"
+        manifest = json.loads((root / "manifest.json").read_text())
+        self.assertEqual(Validator(manifest, root).validate(), [])
+        return root, manifest
+
+    def exercise_methods(self, program):
+        data = self.directory / f"data-{program.parent.parent.name}"
+        config = self.directory / f"config-{program.parent.parent.name}"
+        data.mkdir()
+        config.mkdir()
+        env = {**os.environ, "ONEKVM_EXTENSION_DATA": str(data), "ONEKVM_EXTENSION_CONFIG": str(config)}
+
+        def call(method):
+            result = run(program, method, env=env, stdin="{}")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return json.loads(result.stdout)["count"]
+
+        self.assertEqual([call("status"), call("increment"), call("increment")], [0, 1, 2])
+        (config / "config.json").write_text('{"step": 3}')
+        self.assertEqual(call("increment"), 5)
+        self.assertEqual([call("reset"), call("status")], [0, 0])
+        result = run(program, "unknown", env=env, stdin="{}")
+        self.assertNotEqual(result.returncode, 0)
+
+    def fake_screen_bundle(self):
+        bundle = self.directory / "screen-bundle"
+        bundle.mkdir(exist_ok=True)
+        for name in ("main.vue-vapor.js", "main.vue-vapor.pak"):
+            (bundle / name).write_bytes(b"x")
+        # ICO1: magic, little-endian width and height, RGB565 pixels, alpha bytes.
+        size = 64
+        (bundle / "icon.bin").write_bytes(b"ICO1" + struct.pack("<HH", size, size)
+                                          + b"\0\0" * size * size + b"\xff" * size * size)
+        return bundle
+
+    def test_shell_extension_with_screen_app(self):
+        target = self.new("onekvm-extension-weather", "--name", "Weather", "--name-zh", "天气",
+                          "--name-zh-tw", "天氣", "--screen-app")
+        self.check(target)
+        manifest = json.loads((target / "manifest.json.in").read_text().replace("@VERSION@", "0.1.0")
+                              .replace("@ARCH@", "x86_64"))
+        app = manifest["contributions"][0]
+        self.assertEqual(app["point"], "screen-display.app")
+        self.assertEqual(app["data"]["i18n"], {"zh": "天气", "zh-TW": "天氣"})
+        self.assertEqual(sorted(app["data"]["permissions"]["rpc"][0]["methods"]),
+                         sorted(method["name"] for method in manifest["methods"]))
+        messages = (target / "screen-app/src/messages.ts").read_text()
+        for title in ("Weather", "天气", "天氣"):
+            self.assertIn(f'title: "{title}"', messages)
+        recipe = next((target / "oe-recipes").glob("recipes-*/*/*.bb")).read_text()
+        self.assertIn("inherit onekvm-extension onekvm-screen-app", recipe)
+        self.assertIn("oe_runmake -C ${S} install", recipe)
+        root, _ = self.stage(target, f"SCREEN_APP_DIR={self.fake_screen_bundle()}")
+        self.assertTrue((root / "screen-app/icon.bin").is_file())
+        self.exercise_methods(root / "bin/weather")
+
+    def test_c_extension_builds_without_warnings(self):
+        if shutil.which(os.environ.get("CC", "cc")) is None:
+            self.skipTest("no C compiler")
+        target = self.new("onekvm-extension-counter", "--backend", "c")
+        self.check(target)
+        self.assertFalse((target / "screen-app").exists())
+        recipe = next((target / "oe-recipes").glob("recipes-*/*/*.bb")).read_text()
+        self.assertNotIn("onekvm-screen-app", recipe)
+        root, manifest = self.stage(target, "CFLAGS=-O2 -Werror")
+        self.assertNotIn("contributions", manifest)
+        self.exercise_methods(root / "bin/counter")
+
+    def test_check_reports_mismatched_license_and_titles(self):
+        target = self.new("onekvm-extension-broken", "--screen-app")
+        license_file = target / "LICENSE"
+        license_file.write_text(license_file.read_text() + "\nchanged\n")
+        result = run(TOOL, "check", target)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("LICENSE", result.stdout + result.stderr)
+        target = self.new("onekvm-extension-title", "--screen-app", "--name-zh", "天气")
+        self.check(target)
+        messages = target / "screen-app/src/messages.ts"
+        messages.write_text(messages.read_text().replace('title: "天气"', 'title: "天"'))
+        result = run(TOOL, "check", target)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("天气", result.stdout + result.stderr)
+
+    def test_new_refuses_invalid_ids_and_existing_directories(self):
+        result = run(TOOL, "new", self.directory / "x", "--id", "Bad_ID", "--no-git")
+        self.assertNotEqual(result.returncode, 0)
+        existing = self.directory / "onekvm-extension-used"
+        existing.mkdir()
+        (existing / "file").write_text("")
+        result = run(TOOL, "new", existing, "--no-git")
+        self.assertNotEqual(result.returncode, 0)
+
+    def test_hello_example_matches_the_scaffold(self):
+        target = self.new("hello", "--id", "example-hello", "--name", "Hello", "--name-zh", "你好",
+                          "--name-zh-tw", "你好", "--backend", "sh", "--screen-app",
+                          "--author", "OneKVM contributors",
+                          "--homepage", "https://github.com/onekvm/onekvm-extension-devkit",
+                          "--git-uri", "git://github.com/onekvm/onekvm-extension-devkit.git;protocol=https;branch=main")
+        example = ROOT / "examples/hello"
+        generated = sorted(str(path.relative_to(target)) for path in target.rglob("*") if path.is_file())
+        committed = sorted(str(path.relative_to(example)) for path in example.rglob("*")
+                           if path.is_file() and "dist" not in path.parts)
+        self.assertEqual(generated, committed)
+        for relative in generated:
+            if relative == "README.md":
+                continue  # adapted to the devkit build
+            if relative == "LICENSE":
+                strip = lambda text: [line for line in text.splitlines() if not line.startswith("Copyright")]
+                self.assertEqual(strip((target / relative).read_text()), strip((example / relative).read_text()))
+                continue
+            self.assertTrue(filecmp.cmp(target / relative, example / relative, shallow=False), relative)
+
+    def test_register_writes_and_replaces_the_local_lock_line(self):
+        distro = self.directory / "onekvm-distro"
+        (distro / "mk").mkdir(parents=True)
+        (distro / "mk/machines.mk").write_text("")
+        (distro / "kas").mkdir()
+        target = self.new("onekvm-extension-weather")
+        run("git", "init", "-q", target)
+        lock = distro / "kas/components-local.lock"
+        result = run(TOOL, "register", target)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"weather|onekvm-extension-weather|file:///sources/onekvm-extension-weather|{'0' * 40}|"
+                      "oe-recipes|onekvm-extension-weather\n", lock.read_text())
+        env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@invalid",
+               "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@invalid"}
+        run("git", "-C", target, "add", "-A", env=env)
+        self.assertEqual(run("git", "-C", target, "commit", "-qm", "initial", env=env).returncode, 0)
+        commit = run("git", "-C", target, "rev-parse", "HEAD").stdout.strip()
+        self.assertEqual(run(TOOL, "register", target).returncode, 0)
+        lines = [line for line in lock.read_text().splitlines() if line and not line.startswith("#")]
+        self.assertEqual(lines, [f"weather|onekvm-extension-weather|file:///sources/onekvm-extension-weather|"
+                                 f"{commit}|oe-recipes|onekvm-extension-weather"])
+        outside = self.directory / "elsewhere"
+        outside.mkdir()
+        moved = outside / "onekvm-extension-weather"
+        shutil.copytree(target, moved)
+        result = run(TOOL, "register", moved, "--distro", distro)
+        self.assertNotEqual(result.returncode, 0)
+
+    def test_package_identity_reads_ipk_and_ipks(self):
+        tool = load_tool()
+        control = io.BytesIO()
+        with tarfile.open(fileobj=control, mode="w:gz") as archive:
+            data = b"Package: onekvm-extension-weather\nVersion: 0.1.0-r0\nArchitecture: all\n"
+            info = tarfile.TarInfo("./control")
+            info.size = len(data)
+            archive.addfile(info, io.BytesIO(data))
+        members = [(b"debian-binary", b"2.0\n"), (b"control.tar.gz", control.getvalue()),
+                   (b"data.tar.gz", gzip.compress(b""))]
+        ar = b"!<arch>\n"
+        for name, content in members:
+            header = name.ljust(16) + b"0".ljust(12) + b"0".ljust(6) + b"0".ljust(6) + \
+                b"100644".ljust(8) + str(len(content)).encode().ljust(10) + b"`\n"
+            ar += header + content + (b"\n" if len(content) % 2 else b"")
+        ipk = self.directory / "weather.ipk"
+        ipk.write_bytes(ar)
+        self.assertEqual(tool.package_identity(ipk), ("onekvm-extension-weather", "0.1.0-r0"))
+        bundle = io.BytesIO()
+        with tarfile.open(fileobj=bundle, mode="w:gz") as archive:
+            data = json.dumps({"format": "onekvm-ipks", "version": 2, "root": "onekvm-extension-weather",
+                               "packages": [{"file": "onekvm-extension-weather_0.2.0-r1_all.ipk",
+                                             "sha256": "0" * 64}]}).encode()
+            info = tarfile.TarInfo("bundle.json")
+            info.size = len(data)
+            archive.addfile(info, io.BytesIO(data))
+        ipks = self.directory / "weather.ipks"
+        ipks.write_bytes(bundle.getvalue())
+        self.assertEqual(tool.package_identity(ipks), ("onekvm-extension-weather", "0.2.0-r1"))
+
+
+if __name__ == "__main__":
+    unittest.main()
