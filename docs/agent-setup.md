@@ -48,7 +48,7 @@ device. Never flash images, change partitions or reboot the device.
    Link the devkit skills into the new repository for the agent the user
    works with (`.claude/skills/` for Claude Code, `.agents/skills/` for
    Codex and most others) and exclude the links from Git, as in the README
-   section *Coding agent skills*. Commit, then run `onekvm-ext check` on it;
+   section *Agent skills*. Commit, then run `onekvm-ext check` on it;
    on the full path also `onekvm-ext register`.
 5. **Build** the generated extension unchanged. Light:
    `ipk=$(onekvm-extension-devkit/tools/onekvm-ext pack onekvm-extension-<id>)`.
