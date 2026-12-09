@@ -134,3 +134,7 @@ ssh root@<device IP> onekvm-extension purge <id>    # 同时删除设置和数�
 ```
 
 如果手动创建了 `/run/onekvm/allow-unsigned-extension-packages`，请删除该文件或重启设备。
+
+不再在设备上调试时，请在 **高级设置 → 服务 → SSH 设置 → 允许的 SSH 公钥** 中删除你的公钥。
+如果不再需要 SSH，请在 **高级设置 → 服务** 中停止 SSH 并关闭 **开机启动**。
+每个允许的公钥和运行中的 SSH 服务都能以 root 身份进入设备。

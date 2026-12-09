@@ -69,3 +69,8 @@ Remove test installs the user did not ask to keep:
 `ssh <dest> onekvm-extension remove <id>` (keeps data) or `purge <id>`.
 Make sure the marker file is gone. Do not reboot, change the kernel,
 partitions or boot loader unless the user asked for it.
+
+When the user is done, warn them that their key gives root SSH access: they
+should remove it under **Advanced settings → Services → SSH settings →
+Allowed SSH public keys** and, if they no longer need SSH, stop it and turn
+off **Start at boot** under **Advanced settings → Services**.

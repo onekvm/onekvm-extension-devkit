@@ -151,3 +151,9 @@ ssh root@<device IP> onekvm-extension purge <id>    # also delete them
 
 Remove `/run/onekvm/allow-unsigned-extension-packages` if you created it by
 hand, or reboot the device.
+
+When you no longer debug on the device, remove your key under **Advanced
+settings → Services → SSH settings → Allowed SSH public keys**. If you no
+longer need SSH, stop it and turn off **Start at boot** under **Advanced
+settings → Services**. Every allowed key and a running SSH service is a way
+into the device as root.

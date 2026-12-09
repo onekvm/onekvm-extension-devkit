@@ -85,3 +85,10 @@ Never flash images, change partitions or reboot the device.
 9. **Hand over.** Tell the user the names you chose, where to open the
    extension (under **Plugins** in the web UI, and in the App list on the
    device screen), and the build and deploy commands for their next change.
+10. **Security warning.** End with a clearly marked warning: this computer
+    can log in to the device as root over SSH. When the user is done, they
+    should remove the key under **Advanced settings → Services → SSH
+    settings → Allowed SSH public keys**, and, if they no longer need SSH,
+    stop it and turn off **Start at boot** under **Advanced settings →
+    Services**. Do not remove the key or stop SSH yourself unless the user
+    asks.

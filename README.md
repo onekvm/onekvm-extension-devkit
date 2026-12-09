@@ -14,6 +14,12 @@ Clone https://github.com/onekvm/onekvm-extension-devkit.git, then read and follo
 The agent asks what you want to build and for access to your device, then
 works out the rest.
 
+> [!WARNING]
+> Development gives your computer root SSH access to the device. When you are
+> done, remove your key under **Advanced settings → Services → SSH settings →
+> Allowed SSH public keys**. If you no longer need SSH, stop it and turn off
+> **Start at boot** under **Advanced settings → Services**.
+
 ## What's here
 
 Tools, templates, examples, guides and agent skills for building OneKVM
@@ -49,7 +55,8 @@ Choose by what your extension contains:
 | Native code, a screen App or a runtime image | `onekvm-distro`: one IPK per architecture | x86_64 Linux, Docker or Podman, 100+ GB of disk. The first build takes hours |
 
 Either way, add your SSH key to the device first: see
-[Debugging](docs/debugging.md#prepare-the-device).
+[Debugging](docs/debugging.md#prepare-the-device). Remove it when you are
+done, as in the warning above.
 
 ### Web page and shell
 

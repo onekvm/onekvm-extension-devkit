@@ -12,6 +12,11 @@
 
 代理只问你要做什么、要设备的访问权限，其余由它自己查看和完成。
 
+> [!WARNING]
+> 开发期间，你的电脑可以用 root 身份通过 SSH 登录设备。完成后，请在
+> **高级设置 → 服务 → SSH 设置 → 允许的 SSH 公钥** 中删除你的公钥。
+> 如果不再需要 SSH，请在 **高级设置 → 服务** 中停止 SSH 并关闭 **开机启动**。
+
 ## 包含什么
 
 开发 OneKVM 插件所需的工具、模板、示例、指南和代理技能。
@@ -45,7 +50,7 @@
 | Web 页面和 Shell 脚本 | `onekvm-ext pack`：一个 IPK 适用所有设备 | Python 3.10+、Git、Make、SSH |
 | 原生代码、屏幕 App 或运行时镜像 | `onekvm-distro`：每种架构一个 IPK | x86_64 Linux、Docker 或 Podman、100 GB 以上磁盘。首次构建需要数小时 |
 
-两种方式都要先把 SSH 公钥添加到设备，见[实机调试](docs/debugging.zh-CN.md#准备设备)。
+两种方式都要先把 SSH 公钥添加到设备，见[实机调试](docs/debugging.zh-CN.md#准备设备)。完成后按上方警告删除公钥。
 
 ### Web 页面和 Shell
 
