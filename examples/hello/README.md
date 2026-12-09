@@ -34,7 +34,7 @@ ONEKVM_DEBUG_WORKTREES=onekvm-extension-devkit \
 `make config show` prints the build directory; the IPK is in
 `<build directory>/tmp/deploy/ipk/<package architecture>/`.
 
-## Try it on a development device
+## Try it on your device
 
 ```sh
 tools/onekvm-ext deploy root@<device IP> <path to the IPK>

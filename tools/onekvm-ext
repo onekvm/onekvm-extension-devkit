@@ -3,7 +3,7 @@
 """Create, build-register, deploy and debug OneKVM extensions.
 
 Only the Python 3 standard library is required. Device commands use the
-system `ssh` client and need root access on a development device.
+system `ssh` client and need root access to the device.
 """
 
 from __future__ import annotations
@@ -312,7 +312,7 @@ ONEKVM_DEBUG_WORKTREES={repository} make ONEKVM_MACHINE=<machine> build extensio
 `make config show` prints the build directory; the IPK is in
 `<build directory>/tmp/deploy/ipk/<package architecture>/`.
 
-## Try it on a development device
+## Try it on your device
 
 ```sh
 ../onekvm-extension-devkit/tools/onekvm-ext deploy root@<device IP> <path to the IPK>
@@ -941,7 +941,7 @@ def main() -> None:
                       help="use the plain version; by default each package gets a newer development version")
     pack.set_defaults(handler=command_pack)
 
-    deploy = commands.add_parser("deploy", help="install an IPK or IPKS on a development device")
+    deploy = commands.add_parser("deploy", help="install an IPK or IPKS on a device")
     add_device_arguments(deploy)
     deploy.add_argument("package", help="IPK or IPKS file")
     deploy.add_argument("--no-enable", dest="enable", action="store_false", help="leave a new extension disabled")

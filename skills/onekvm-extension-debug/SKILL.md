@@ -1,6 +1,6 @@
 ---
 name: onekvm-extension-debug
-description: Install, run and debug a OneKVM extension on a development device over SSH - deploy an unsigned IPK, call methods, read logs, check health and screen App registration, and clean up. Use when testing an extension build on hardware or diagnosing a failing method, page, service or screen App.
+description: Install, run and debug a OneKVM extension on a device over SSH - deploy an unsigned IPK, call methods, read logs, check health and screen App registration, and clean up. Use when testing an extension build on hardware or diagnosing a failing method, page, service or screen App.
 ---
 
 # Debug a OneKVM extension on a device
@@ -14,7 +14,7 @@ as `root@<device IP>`; add `-p`/`-i` after the subcommand when needed.
 - The user's SSH public key must be in the web UI under
   **Advanced settings → Services → SSH settings → Allowed SSH public keys**.
   Check with `ssh <dest> onekvm-extension list`.
-- Only use a device the user designated for testing.
+- Only use the device the user gave you.
 - Build the IPK first: `ipk=$(tools/onekvm-ext pack <extension dir>)` for a
   web page and shell extension (one package for every machine), otherwise
   for the device's architecture with the `onekvm-extension-environment` skill.

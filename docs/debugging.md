@@ -2,7 +2,7 @@
 
 English | [简体中文](debugging.zh-CN.md)
 
-Use a device you can reset. Development installs need root on the device.
+Any OneKVM device works. Installing a development build needs root access over SSH, set up below.
 
 ## Prepare the device
 

@@ -40,7 +40,7 @@ people can build the same commit.
 
 | Way | Who can install | What you need |
 | --- | --- | --- |
-| IPK file for testers | Users with root on a development device | Testers install it as in [Debugging](debugging.md#install-a-development-build) |
+| IPK file for testers | Users with root SSH access to their device | Testers install it as in [Debugging](debugging.md#install-a-development-build) |
 | Your own package source | Anyone who adds your source in the Plugin Marketplace | A web server and an OpenPGP signing key |
 | OneKVM package feed | Every OneKVM user | Review by the OneKVM project |
 
