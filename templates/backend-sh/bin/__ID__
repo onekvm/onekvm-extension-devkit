@@ -1,0 +1,57 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Command methods for __ID__. The extension host runs one method per process
+# inside the extension sandbox, writes the JSON request to stdin and returns the
+# single JSON value printed on stdout. Diagnostics go to stderr.
+set -eu
+
+data=${ONEKVM_EXTENSION_DATA:?the extension data directory is required}
+config=${ONEKVM_EXTENSION_CONFIG:-/nonexistent}/config.json
+
+# Reads the "step" setting. Prefer a real JSON parser in larger extensions.
+step() {
+    value=$(sed -n 's/.*"step"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$config" 2>/dev/null | head -n 1)
+    case $value in ''|*[!0-9]*) value=1 ;; esac
+    echo "$value"
+}
+
+count() {
+    value=$(cat "$data/count" 2>/dev/null || true)
+    case $value in ''|*[!0-9]*) value=0 ;; esac
+    echo "$value"
+}
+
+# Calls are not locked: two simultaneous increments can lose one. The C
+# template shows a locked read-modify-write.
+save() {
+    mkdir -p "$data"
+    printf '%s\n' "$1" >"$data/count.new"
+    mv -f "$data/count.new" "$data/count"
+}
+
+# Tell the local screen that the state changed. Devices without a screen
+# have no such service, so a failure is not an error.
+notify_screen() {
+    busctl --system call org.onekvm.ScreenDisplay /org/onekvm/ScreenDisplay \
+        org.onekvm.ScreenDisplay Refresh >/dev/null 2>&1 || true
+}
+
+case ${1:-} in
+status|increment|reset) ;;
+*) echo "usage: __ID__ status|increment|reset" >&2; exit 2 ;;
+esac
+
+# Consume the request even when the method takes no arguments.
+cat >/dev/null
+
+case $1 in
+increment)
+    save $(( $(count) + $(step) ))
+    notify_screen
+    ;;
+reset)
+    save 0
+    notify_screen
+    ;;
+esac
+printf '{"count":%s}\n' "$(count)"

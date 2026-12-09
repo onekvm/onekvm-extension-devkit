@@ -1,0 +1,718 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""Create, build-register, deploy and debug OneKVM extensions.
+
+Only the Python 3 standard library is required. Device commands use the
+system `ssh` client and need root access on a development device.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime
+import hashlib
+import io
+import json
+import os
+import re
+import shlex
+import struct
+import subprocess
+import sys
+import tarfile
+import zlib
+from pathlib import Path
+
+DEVKIT = Path(__file__).resolve().parents[1]
+TEMPLATES = DEVKIT / "templates"
+VALIDATOR = DEVKIT / "skills/onekvm-extension-create/scripts/validate_manifest.py"
+ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]{1,62}$")
+METHOD_PATTERN = re.compile(r"^[a-z][a-z0-9_]{0,62}$")
+UNSIGNED_MARKER = "/run/onekvm/allow-unsigned-extension-packages"
+LOCAL_LOCK = "kas/components-local.lock"
+LAYER_SERIES = "wrynose"
+
+
+def fail(message: str) -> None:
+    print(f"onekvm-ext: {message}", file=sys.stderr)
+    sys.exit(1)
+
+
+# ---------------------------------------------------------------- new
+
+
+def png_rgba(width: int, height: int, pixels: bytes) -> bytes:
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    rows = b"".join(b"\0" + pixels[y * width * 4:(y + 1) * width * 4] for y in range(height))
+    header = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b"")
+
+
+def launcher_logo() -> bytes:
+    """A 64x64 rounded tile with a plus sign; replace it with your own artwork."""
+    size, radius = 64, 14
+    pixels = bytearray()
+    for y in range(size):
+        for x in range(size):
+            dx = max(radius - x, x - (size - 1 - radius), 0)
+            dy = max(radius - y, y - (size - 1 - radius), 0)
+            inside = dx * dx + dy * dy <= radius * radius
+            plus = (27 <= x <= 36 and 14 <= y <= 49) or (27 <= y <= 36 and 14 <= x <= 49)
+            if not inside:
+                pixels += bytes((0, 0, 0, 0))
+            elif plus:
+                pixels += bytes((255, 255, 255, 255))
+            else:
+                pixels += bytes((0x3B, 0x82, 0xF6, 255))
+    return png_rgba(size, size, bytes(pixels))
+
+
+def title_case(identifier: str) -> str:
+    return " ".join(part.capitalize() for part in identifier.split("-") if part)
+
+
+def build_manifest(options: argparse.Namespace) -> dict:
+    executable = f"bin/{options.id}"
+    name = options.name
+    manifest: dict = {
+        "manifest_version": 1,
+        "id": options.id,
+        "i18n": {
+            "default": {"name": name, "description": "Count from the web page and the device screen."},
+            "zh": {"name": options.name_zh, "description": "在网页和设备屏幕上计数。"},
+            "zh-TW": {"name": options.name_zh_tw, "description": "在網頁和裝置螢幕上計數。"},
+        },
+        "version": "@VERSION@",
+        "api_version": 2,
+        "architecture": "@ARCH@",
+        "kind": "service",
+    }
+    if options.author:
+        manifest["author"] = options.author
+    if options.homepage:
+        manifest["homepage"] = options.homepage
+    manifest.update({
+        "permissions": [],
+        "capabilities": [],
+        "default_enabled": False,
+        "icon": {"source": "lucide", "name": "puzzle"},
+        "page": {
+            "title": name,
+            "renderer": "vue",
+            "entrypoint": "web/page.js",
+            "icon": {"source": "lucide", "name": "puzzle"},
+        },
+        "methods": [
+            {"name": "status", "command": [executable, "status"]},
+            {"name": "increment", "command": [executable, "increment"], "writes_userdata": True},
+            {"name": "reset", "command": [executable, "reset"], "writes_userdata": True},
+        ],
+        "settings_schema": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["step"],
+            "properties": {
+                "step": {
+                    "type": "integer",
+                    "title": "Step",
+                    "default": 1,
+                    "minimum": 1,
+                    "maximum": 10,
+                    "i18n": {"default": "Step", "zh": "步长", "zh-TW": "步長"},
+                },
+            },
+        },
+        "secret_fields": [],
+        "resource_limits": {"memory_max": "8M", "cpu_quota": "5%", "tasks_max": 8, "limit_nofile": 32},
+    })
+    if options.screen_app:
+        manifest["contributions"] = [{
+            "point": "screen-display.app",
+            "id": "main",
+            "version": 1,
+            "data": {
+                "title": name,
+                "i18n": {"zh": options.name_zh, "zh-TW": options.name_zh_tw},
+                "icon": "icon.bin",
+                "bundle": "screen-app",
+                "controls": ["touch", "rotary"],
+                "runtime": "pocketjs-vue-vapor",
+                "bridge_version": 2,
+                "required_features": ["rpc", "state-events"],
+                "permissions": {"rpc": [{"methods": ["status", "increment", "reset"]}]},
+                "order": 60,
+            },
+        }]
+    return manifest
+
+
+def build_makefile(options: argparse.Namespace) -> str:
+    ident = options.id
+    lines = [
+        f"# Builds and installs the {ident} OneKVM extension. The OE recipe calls",
+        "# these targets with VERSION, ARCH, DESTDIR, PREFIX and BUILD_DIR.",
+        "VERSION ?= 0.1.0",
+        "ARCH ?= unknown",
+        f"PREFIX ?= /data/onekvm/apps/{ident}/$(VERSION)",
+        "DESTDIR ?=",
+        "BUILD_DIR ?= build",
+    ]
+    if options.screen_app:
+        lines += [
+            "# Compiled screen App; the onekvm-screen-app OE class passes its own directory.",
+            "SCREEN_APP_DIR ?= screen-app/dist",
+        ]
+    if options.backend == "c":
+        lines += ["CFLAGS ?= -O2 -g", ""]
+    else:
+        lines += [""]
+    lines += [".PHONY: all install clean", ""]
+    if options.backend == "c":
+        lines += [
+            f"all: $(BUILD_DIR)/bin/{ident}",
+            "",
+            "# Use the compiler from the OE recipe: on NanoKVM it carries -mno-fence-tso.",
+            f"$(BUILD_DIR)/bin/{ident}: src/main.c",
+            "\tmkdir -p $(dir $@)",
+            "\t$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra $(LDFLAGS) $< -o $@",
+            "",
+        ]
+        program = f"$(BUILD_DIR)/bin/{ident}"
+    else:
+        lines += ["all:", ""]
+        program = f"bin/{ident}"
+    lines += [
+        "install: all",
+        f"\tinstall -Dm0755 {program} $(DESTDIR)$(PREFIX)/bin/{ident}",
+        "\tinstall -Dm0644 web/page.js $(DESTDIR)$(PREFIX)/web/page.js",
+    ]
+    if options.screen_app:
+        for name in ("main.vue-vapor.js", "main.vue-vapor.pak", "icon.bin"):
+            lines.append(f"\tinstall -Dm0644 $(SCREEN_APP_DIR)/{name} $(DESTDIR)$(PREFIX)/screen-app/{name}")
+    lines += [
+        "\tsed -e 's/@VERSION@/$(VERSION)/g' -e 's/@ARCH@/$(ARCH)/g' \\",
+        "\t\tmanifest.json.in >$(DESTDIR)$(PREFIX)/manifest.json",
+        "\tchmod 0644 $(DESTDIR)$(PREFIX)/manifest.json",
+        "",
+        "clean:",
+        "\t$(RM) -r $(BUILD_DIR)" + (" screen-app/dist" if options.screen_app else ""),
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def build_recipe(options: argparse.Namespace, license_md5: str, repository: str) -> str:
+    inherit = "onekvm-extension onekvm-screen-app" if options.screen_app else "onekvm-extension"
+    homepage = f'HOMEPAGE = "{options.homepage}"\n' if options.homepage else ""
+    return f'''SUMMARY = "{options.name} OneKVM extension"
+{homepage}LICENSE = "MIT"
+LIC_FILES_CHKSUM = "file://LICENSE;md5={license_md5}"
+
+# The distro component lock sets the source URL and the pinned commit. Debug
+# builds (ONEKVM_DEBUG_WORKTREES) use the working tree instead.
+ONEKVM_COMPONENT_GIT_URI ??= "{options.git_uri or f'git://github.com/YOUR-ACCOUNT/{repository}.git;protocol=https;branch=main'}"
+ONEKVM_COMPONENT_SRCREV ??= ""
+SRC_URI = "${{ONEKVM_COMPONENT_GIT_URI}}"
+SRCREV = "${{ONEKVM_COMPONENT_SRCREV}}"
+
+inherit {inherit}
+
+ONEKVM_EXTENSION_ID = "{options.id}"
+ONEKVM_EXTENSION_API_VERSION = "2"
+
+do_configure[noexec] = "1"
+
+# The extension Makefile owns the build and the install layout.
+do_compile() {{
+    oe_runmake -C ${{S}} BUILD_DIR=${{B}}/build
+}}
+
+do_install() {{
+    oe_runmake -C ${{S}} install BUILD_DIR=${{B}}/build \\
+        DESTDIR=${{D}} PREFIX=${{ONEKVM_EXTENSION_ROOT}} \\
+        VERSION=${{PV}} ARCH=${{TARGET_ARCH}}
+}}
+'''
+
+
+def build_layer_conf(collection: str) -> str:
+    return f'''BBPATH .= ":${{LAYERDIR}}"
+BBFILES += "${{LAYERDIR}}/recipes-*/*/*.bb ${{LAYERDIR}}/recipes-*/*/*.bbappend"
+BBFILE_COLLECTIONS += "{collection}"
+BBFILE_PATTERN_{collection} := "^${{LAYERDIR}}/"
+BBFILE_PRIORITY_{collection} = "8"
+LAYERDEPENDS_{collection} = "core onekvm"
+LAYERSERIES_COMPAT_{collection} = "{LAYER_SERIES}"
+'''
+
+
+def build_readme(options: argparse.Namespace, repository: str) -> str:
+    screen = options.screen_app
+    layout = [
+        "| Path | Content |",
+        "| --- | --- |",
+        "| `manifest.json.in` | Extension manifest; the build fills in `@VERSION@` and `@ARCH@` |",
+        "| `Makefile` | Build and install rules used by the OE recipe |",
+        f"| `{'src/main.c' if options.backend == 'c' else 'bin/' + options.id}` | Command methods `status`, `increment` and `reset` |",
+        "| `web/page.js` | Settings page (Vue, host runtime) |",
+    ]
+    if screen:
+        layout.append("| `screen-app/` | App for the device screen (PocketJS + `@onekvm/screen-ui`) |")
+    layout.append("| `oe-recipes/` | OpenEmbedded layer with the package recipe |")
+    screen_steps = (
+        "\nOn a device with a screen, open the App list and choose "
+        f"**{options.name}**. Turn the knob or tap to select an action.\n" if screen else ""
+    )
+    return f"""# {options.name}
+
+A OneKVM extension created with the
+[OneKVM extension devkit](https://github.com/onekvm/onekvm-extension-devkit).
+It keeps a counter: the web page and{' the device screen' if screen else ' the API'} can add to it or
+reset it, and the **Step** setting chooses how much each press adds.
+
+## Layout
+
+{chr(10).join(layout)}
+
+## Build
+
+Keep this repository next to `onekvm-distro` and `onekvm-extension-devkit` in
+one workspace directory, then register it once and build its IPK:
+
+```sh
+../onekvm-extension-devkit/tools/onekvm-ext register .
+cd ../onekvm-distro
+ONEKVM_DEBUG_WORKTREES={repository} make ONEKVM_MACHINE=<machine> build extension {options.id}
+```
+
+`make config show` prints the build directory; the IPK is in
+`<build directory>/tmp/deploy/ipk/<package architecture>/`.
+
+## Try it on a development device
+
+```sh
+../onekvm-extension-devkit/tools/onekvm-ext deploy root@<device IP> <path to the IPK>
+../onekvm-extension-devkit/tools/onekvm-ext invoke root@<device IP> {options.id} increment
+../onekvm-extension-devkit/tools/onekvm-ext logs root@<device IP> {options.id}
+```
+
+Open **Extensions → {options.name}** in the web UI to see the counter.{screen_steps}
+## License
+
+MIT. See [LICENSE](LICENSE).
+"""
+
+
+def render(text: str, values: dict[str, str]) -> str:
+    for key, value in values.items():
+        text = text.replace(key, value)
+    return text
+
+
+def command_new(options: argparse.Namespace) -> None:
+    target = Path(options.directory).resolve()
+    repository = target.name
+    if options.id is None:
+        options.id = re.sub(r"^onekvm-extension-", "", repository)
+    if not ID_PATTERN.match(options.id):
+        fail(f"invalid extension ID {options.id!r}: use 2-63 lowercase letters, digits or '-'")
+    if target.exists() and any(target.iterdir()):
+        fail(f"{target} already exists and is not empty")
+    options.name = options.name or title_case(options.id)
+    options.name_zh = options.name_zh or options.name
+    options.name_zh_tw = options.name_zh_tw or options.name_zh
+    year = str(datetime.date.today().year)
+    values = {
+        "__ID__": options.id,
+        "__NAME__": options.name,
+        "__NAME_ZH__": options.name_zh,
+        "__NAME_ZH_TW__": options.name_zh_tw,
+    }
+    for text in values.values():
+        if '"' in text or "\\" in text:
+            fail("names cannot contain quotes or backslashes")
+
+    files: dict[str, bytes] = {}
+    author = options.author or "the authors"
+    license_text = (DEVKIT / "LICENSE").read_text().replace(
+        "Copyright (c) 2026 OneKVM contributors", f"Copyright (c) {year} {author}")
+    files["LICENSE"] = license_text.encode()
+    files["manifest.json.in"] = (json.dumps(build_manifest(options), ensure_ascii=False, indent=2) + "\n").encode()
+    files["Makefile"] = build_makefile(options).encode()
+    files["README.md"] = build_readme(options, repository).encode()
+    ignored = ["/build/", "/manifest.json"] + (["/screen-app/dist/"] if options.screen_app else [])
+    files[".gitignore"] = ("\n".join(ignored) + "\n").encode()
+    # Template directory -> destination inside the new repository.
+    parts = {f"backend-{options.backend}": ".", "web": "web"}
+    if options.screen_app:
+        parts["screen-app"] = "screen-app"
+    for part, destination in parts.items():
+        root = TEMPLATES / part
+        for source in sorted(path for path in root.rglob("*") if path.is_file()):
+            relative = os.path.normpath(Path(destination) / source.relative_to(root))
+            files[render(relative, values)] = render(source.read_text(), values).encode()
+    if options.screen_app:
+        files["screen-app/src/logo.png"] = launcher_logo()
+    license_md5 = hashlib.md5(files["LICENSE"]).hexdigest()
+    package = f"onekvm-extension-{options.id}"
+    files["oe-recipes/conf/layer.conf"] = build_layer_conf(package).encode()
+    files[f"oe-recipes/recipes-onekvm/{options.id}/{package}_0.1.0.bb"] = build_recipe(options, license_md5, repository).encode()
+
+    for relative, content in sorted(files.items()):
+        path = target / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
+        if relative.startswith("bin/"):
+            path.chmod(0o755)
+    if not options.no_git and not (target / ".git").exists():
+        subprocess.run(["git", "init", "-q", "-b", "main", str(target)], check=True)
+    print(f"Created {package} in {target}")
+    print("Next: commit the files, then run")
+    print(f"  {DEVKIT / 'tools/onekvm-ext'} check {target}")
+    print(f"  {DEVKIT / 'tools/onekvm-ext'} register {target}")
+
+
+# ---------------------------------------------------------------- check
+
+
+def png_size(path: Path) -> tuple[int, int] | None:
+    data = path.read_bytes()[:24]
+    if len(data) < 24 or data[:8] != b"\x89PNG\r\n\x1a\n" or data[12:16] != b"IHDR":
+        return None
+    return struct.unpack(">II", data[16:24])
+
+
+def read_manifest_template(directory: Path) -> dict:
+    path = directory / "manifest.json.in"
+    if not path.is_file():
+        fail(f"{path} not found")
+    text = path.read_text().replace("@VERSION@", "0.0.0").replace("@ARCH@", "noarch")
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError as error:
+        fail(f"{path}: {error}")
+    raise AssertionError
+
+
+def recipes(directory: Path) -> list[Path]:
+    return sorted((directory / "oe-recipes").glob("recipes-*/*/*.bb"))
+
+
+def command_check(options: argparse.Namespace) -> None:
+    directory = Path(options.directory).resolve()
+    problems: list[str] = []
+    command = [sys.executable, "-I", str(VALIDATOR), str(directory / "manifest.json.in"),
+               "--version", options.version, "--arch", options.arch]
+    if options.payload_root:
+        command += ["--payload-root", options.payload_root]
+    if subprocess.run(command).returncode != 0:
+        problems.append("the manifest does not validate")
+    manifest = read_manifest_template(directory)
+    screen_apps = [item for item in manifest.get("contributions", [])
+                   if isinstance(item, dict) and str(item.get("point", "")).startswith("screen-display.")]
+    if screen_apps and (directory / "screen-app").is_dir():
+        logo = directory / "screen-app/src/logo.png"
+        if any(item.get("point") == "screen-display.app" for item in screen_apps):
+            size = png_size(logo) if logo.is_file() else None
+            if size != (64, 64):
+                problems.append("screen-app/src/logo.png must be a 64x64 PNG")
+        messages = "".join(path.read_text(errors="replace") for path in (directory / "screen-app/src").rglob("*.ts*"))
+        for item in screen_apps:
+            data = item.get("data", {}) if isinstance(item.get("data"), dict) else {}
+            titles = [data.get("title", "")] + [value for value in data.get("i18n", {}).values() if isinstance(value, str)]
+            for title in titles:
+                if title and title not in messages:
+                    problems.append(f"screen title {title!r} is not in screen-app/src: the launcher has no glyphs for it")
+    found = recipes(directory)
+    if not found:
+        problems.append("no recipe in oe-recipes/recipes-*/*/*.bb")
+    license_file = directory / "LICENSE"
+    for recipe in found:
+        text = recipe.read_text()
+        match = re.search(r'LIC_FILES_CHKSUM = "file://LICENSE;md5=([0-9a-f]{32})"', text)
+        if match and license_file.is_file() and hashlib.md5(license_file.read_bytes()).hexdigest() != match.group(1):
+            problems.append(f"{recipe.name}: LIC_FILES_CHKSUM does not match LICENSE")
+        if re.search(r"^\s*do_install\(\)", text, re.M) and "oe_runmake" not in text and "cmake" not in text:
+            problems.append(f"{recipe.name}: let the Makefile or CMake project install the payload")
+    if not (directory / "oe-recipes/conf/layer.conf").is_file():
+        problems.append("oe-recipes/conf/layer.conf is missing")
+    for problem in problems:
+        print(f"problem: {problem}", file=sys.stderr)
+    if problems:
+        sys.exit(1)
+    print(f"{directory.name}: ready to build")
+
+
+# ---------------------------------------------------------------- register
+
+
+def git(directory: Path, *arguments: str) -> str | None:
+    result = subprocess.run(["git", "-C", str(directory), *arguments], text=True, capture_output=True)
+    return result.stdout.strip() if result.returncode == 0 else None
+
+
+def command_register(options: argparse.Namespace) -> None:
+    directory = Path(options.directory).resolve()
+    distro = Path(options.distro).resolve() if options.distro else directory.parent / "onekvm-distro"
+    if not (distro / "mk/machines.mk").is_file():
+        fail(f"{distro} is not an onekvm-distro checkout; pass --distro")
+    if directory.parent != distro.parent:
+        fail(f"keep {directory.name} in the same directory as onekvm-distro ({distro.parent}); "
+             "the build mounts that directory as /sources")
+    if git(directory, "rev-parse", "--git-dir") is None:
+        fail(f"{directory} is not a Git repository")
+    repository = directory.name
+    key = options.key or read_manifest_template(directory).get("id")
+    if not isinstance(key, str) or not re.match(r"^[a-z0-9-]+$", key):
+        fail("pass --key with lowercase letters, digits and '-'")
+    found = recipes(directory)
+    if not found:
+        fail("no recipe in oe-recipes/recipes-*/*/*.bb")
+    names = ",".join(dict.fromkeys(path.name.split("_")[0] for path in found))
+    commit = git(directory, "rev-parse", "--verify", "-q", "HEAD^{commit}")
+    if commit is None:
+        commit = "0" * 40
+        print("note: the repository has no commit yet; build it with ONEKVM_DEBUG_WORKTREES", file=sys.stderr)
+    line = f"{key}|{repository}|file:///sources/{repository}|{commit}|oe-recipes|{names}"
+    lock = distro / LOCAL_LOCK
+    kept = []
+    if lock.is_file():
+        for existing in lock.read_text().splitlines():
+            fields = existing.split("|")
+            if existing.strip() and not existing.lstrip().startswith("#") and len(fields) > 1 \
+                    and (fields[0] == key or fields[1] == repository):
+                continue
+            kept.append(existing)
+    else:
+        kept = ["# Local extension components: key|repository|URL|commit|layer|recipes",
+                "# Written by onekvm-ext register. Not tracked by Git."]
+    lock.write_text("\n".join(kept + [line]) + "\n")
+    print(f"Registered {key} in {lock}")
+    print(f"  {line}")
+    print("Build the working tree with:")
+    print(f"  cd {distro}")
+    print(f"  ONEKVM_DEBUG_WORKTREES={repository} make ONEKVM_MACHINE=<machine> build extension {key}")
+
+
+# ---------------------------------------------------------------- device
+
+
+def ssh_command(options: argparse.Namespace, remote: str, tty: bool = False) -> list[str]:
+    command = ["ssh", "-o", "ConnectTimeout=10"]
+    if options.port:
+        command += ["-p", str(options.port)]
+    if options.identity:
+        command += ["-i", options.identity]
+    if tty:
+        command.append("-t")
+    return command + [options.host, remote]
+
+
+def run_remote(options: argparse.Namespace, remote: str, *, stdin=None, tty: bool = False, check: bool = True) -> int:
+    result = subprocess.run(ssh_command(options, remote, tty), stdin=stdin)
+    if check and result.returncode != 0:
+        sys.exit(result.returncode)
+    return result.returncode
+
+
+def ar_members(data: bytes) -> dict[str, bytes]:
+    if not data.startswith(b"!<arch>\n"):
+        raise ValueError("not an ar archive")
+    members, offset = {}, 8
+    while offset + 60 <= len(data):
+        header = data[offset:offset + 60]
+        name = header[:16].decode().strip().rstrip("/")
+        size = int(header[48:58].decode().strip())
+        members[name] = data[offset + 60:offset + 60 + size]
+        offset += 60 + size + (size & 1)
+    return members
+
+
+def package_identity(path: Path) -> tuple[str, str]:
+    """Return (package, version) of an IPK, or the root package of an IPKS."""
+    data = path.read_bytes()
+    if data.startswith(b"!<arch>\n"):
+        control_tar = ar_members(data)["control.tar.gz"]
+    else:
+        with tarfile.open(fileobj=io.BytesIO(data)) as outer:
+            names = outer.getnames()
+            if "bundle.json" in names:
+                bundle = json.load(outer.extractfile("bundle.json"))
+                root = bundle["root"]
+                for item in bundle["packages"]:
+                    if item["file"].startswith(root + "_"):
+                        return root, item["file"][len(root) + 1:].split("_")[0]
+                return root, "?"
+            # opkg-build may write the IPK as a tar.gz instead of ar.
+            member = next(name for name in names if name.endswith("control.tar.gz"))
+            control_tar = outer.extractfile(member).read()
+    with tarfile.open(fileobj=io.BytesIO(control_tar)) as control:
+        member = next(name for name in control.getnames() if name.rstrip("/").endswith("control"))
+        fields = dict(line.split(": ", 1) for line in control.extractfile(member).read().decode().splitlines()
+                      if ": " in line)
+    return fields["Package"], fields["Version"]
+
+
+def command_deploy(options: argparse.Namespace) -> None:
+    package = Path(options.package)
+    if not package.is_file():
+        fail(f"{package} not found")
+    try:
+        name, version = package_identity(package)
+    except (KeyError, ValueError, StopIteration, tarfile.TarError, json.JSONDecodeError) as error:
+        fail(f"{package} is not an IPK or IPKS: {error}")
+    if not name.startswith("onekvm-extension-"):
+        fail(f"{name} is not an extension package")
+    ident = name[len("onekvm-extension-"):]
+    enable = "true" if options.enable else "false"
+    marker = shlex.quote(UNSIGNED_MARKER)
+    # The marker lets the device accept an unsigned development package and is
+    # removed again whether or not the installation succeeds.
+    install = (f"onekvm-extension install-local --enable-after-install={enable}; "
+               f"onekvm-extension status {shlex.quote(ident)}")
+    remote = f"set -e; {install}"
+    if options.unsigned:
+        remote = (f"set -e; install -m 0600 /dev/null {marker}; "
+                  f"trap 'rm -f {marker}' EXIT; {install}")
+    print(f"Installing {name} {version} on {options.host}")
+    with package.open("rb") as stream:
+        run_remote(options, remote, stdin=stream)
+
+
+def command_status(options: argparse.Namespace) -> None:
+    ident = shlex.quote(options.id)
+    run_remote(options, f"onekvm-extension status {ident}; onekvm-extension detail {ident}")
+
+
+def command_invoke(options: argparse.Namespace) -> None:
+    if not METHOD_PATTERN.match(options.method):
+        fail(f"invalid method name {options.method!r}")
+    try:
+        json.loads(options.request)
+    except json.JSONDecodeError as error:
+        fail(f"the request is not JSON: {error}")
+    remote = f"onekvm-extension invoke {shlex.quote(options.id)} {shlex.quote(options.method)}"
+    result = subprocess.run(ssh_command(options, remote), input=options.request.encode())
+    sys.exit(result.returncode)
+
+
+def command_logs(options: argparse.Namespace) -> None:
+    unit = shlex.quote(f"onekvm-extension-{options.id}*")
+    follow = " -f" if options.follow else ""
+    remote = (f"journalctl --no-pager -o short-iso -n {int(options.lines)}{follow} "
+              f"-u {unit} -u onekvm-extension-host.service")
+    run_remote(options, remote, tty=options.follow, check=False)
+
+
+SCREEN_BUS = "org.onekvm.ScreenDisplay /org/onekvm/ScreenDisplay org.onekvm.ScreenDisplay"
+
+
+def command_screen(options: argparse.Namespace) -> None:
+    if options.refresh:
+        run_remote(options, f"busctl --system call {SCREEN_BUS} Refresh")
+    result = subprocess.run(ssh_command(options, f"busctl --json=short --system call {SCREEN_BUS} GetSettings"),
+                            text=True, capture_output=True)
+    if result.returncode != 0:
+        sys.stderr.write(result.stderr)
+        fail("the device has no screen service, or it is not running")
+    try:
+        reply = json.loads(result.stdout)
+        settings = reply["data"][0]
+        if isinstance(settings, str):
+            settings = json.loads(settings)
+    except (json.JSONDecodeError, KeyError, IndexError, TypeError) as error:
+        fail(f"unexpected GetSettings reply: {error}")
+    if options.raw:
+        print(json.dumps(settings, ensure_ascii=False, indent=2))
+        return
+    for key in ("app_registration_errors", "app_errors", "catalog_errors"):
+        value = settings.get(key)
+        if isinstance(value, str):
+            try:
+                value = json.loads(value)
+            except json.JSONDecodeError:
+                pass
+        print(f"{key}: {json.dumps(value, ensure_ascii=False, indent=2) if value else 'none'}")
+
+
+# ---------------------------------------------------------------- main
+
+
+def add_device_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("host", help="SSH target, for example root@192.0.2.10")
+    parser.add_argument("-p", "--port", type=int, help="SSH port")
+    parser.add_argument("-i", "--identity", help="SSH private key")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="onekvm-ext", description=__doc__.splitlines()[0])
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    new = commands.add_parser("new", help="create an extension repository from the template")
+    new.add_argument("directory", help="new repository directory, for example onekvm-extension-hello")
+    new.add_argument("--id", help="extension ID (default: directory name without onekvm-extension-)")
+    new.add_argument("--name", help="English display name")
+    new.add_argument("--name-zh", help="Simplified Chinese display name")
+    new.add_argument("--name-zh-tw", help="Traditional Chinese display name")
+    new.add_argument("--backend", choices=("sh", "c"), default="sh", help="method implementation (default: sh)")
+    new.add_argument("--screen-app", action="store_true", help="add an App for devices with a screen")
+    new.add_argument("--author", help="author shown in the manifest and LICENSE")
+    new.add_argument("--homepage", help="project URL shown in the manifest")
+    new.add_argument("--git-uri", help="BitBake SRC_URI for release builds")
+    new.add_argument("--no-git", action="store_true", help="do not run git init")
+    new.set_defaults(handler=command_new)
+
+    check = commands.add_parser("check", help="validate an extension repository before building")
+    check.add_argument("directory")
+    check.add_argument("--arch", default="aarch64", help="value for @ARCH@ (default: aarch64)")
+    check.add_argument("--version", default="0.1.0", help="value for @VERSION@ (default: 0.1.0)")
+    check.add_argument("--payload-root", help="also check a staged install tree")
+    check.set_defaults(handler=command_check)
+
+    register = commands.add_parser("register", help="add the extension to onekvm-distro's local component lock")
+    register.add_argument("directory")
+    register.add_argument("--distro", help="onekvm-distro checkout (default: ../onekvm-distro)")
+    register.add_argument("--key", help="name for make build extension (default: extension ID)")
+    register.set_defaults(handler=command_register)
+
+    deploy = commands.add_parser("deploy", help="install an IPK or IPKS on a development device")
+    add_device_arguments(deploy)
+    deploy.add_argument("package", help="IPK or IPKS file")
+    deploy.add_argument("--no-enable", dest="enable", action="store_false", help="leave a new extension disabled")
+    deploy.add_argument("--signed", dest="unsigned", action="store_false",
+                        help="do not allow unsigned packages for this installation")
+    deploy.set_defaults(handler=command_deploy)
+
+    status = commands.add_parser("status", help="show extension state on the device")
+    add_device_arguments(status)
+    status.add_argument("id")
+    status.set_defaults(handler=command_status)
+
+    invoke = commands.add_parser("invoke", help="call a declared method on the device")
+    add_device_arguments(invoke)
+    invoke.add_argument("id")
+    invoke.add_argument("method")
+    invoke.add_argument("request", nargs="?", default="{}", help="JSON request (default: {})")
+    invoke.set_defaults(handler=command_invoke)
+
+    logs = commands.add_parser("logs", help="show the extension and extension host journal")
+    add_device_arguments(logs)
+    logs.add_argument("id")
+    logs.add_argument("-n", "--lines", type=int, default=100)
+    logs.add_argument("-f", "--follow", action="store_true")
+    logs.set_defaults(handler=command_logs)
+
+    screen = commands.add_parser("screen", help="show screen App registration and runtime errors")
+    add_device_arguments(screen)
+    screen.add_argument("--refresh", action="store_true", help="ask the screen to rescan Apps first")
+    screen.add_argument("--raw", action="store_true", help="print the complete screen settings")
+    screen.set_defaults(handler=command_screen)
+
+    options = parser.parse_args()
+    options.handler(options)
+
+
+if __name__ == "__main__":
+    main()
