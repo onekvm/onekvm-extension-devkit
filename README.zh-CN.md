@@ -2,6 +2,18 @@
 
 [English](README.md) | 简体中文
 
+## 使用编码代理快速开始
+
+在空目录中启动 Claude Code、Codex 或其他编码代理，发送这一句：
+
+```text
+克隆 https://github.com/onekvm/onekvm-extension-devkit.git，阅读并按其中的 docs/agent-setup.md 帮我搭建 OneKVM 插件开发环境，并创建第一个插件。
+```
+
+代理会问你设备机型和插件要做什么；插件不含编译代码时不搭建构建环境；安装软件或操作设备前也会先征求你的同意。
+
+## 概览
+
 为 OneKVM 设备开发插件。工具包包含脚手架和设备调试工具、模板、清单校验器、
 可运行的示例、设备屏幕和实机调试指南，以及供编码代理使用的技能。
 
@@ -28,7 +40,7 @@
 | [`skills/`](skills) | 供编码代理使用的技能 |
 | [`oe-recipes/`](oe-recipes) | 用于构建示例的 OpenEmbedded 层 |
 
-## 快速开始
+## 手动开始
 
 电脑上需要准备什么，取决于插件包含的内容：
 
@@ -36,16 +48,6 @@
 | --- | --- | --- |
 | Web 页面、Shell 命令和 Shell 服务 | `onekvm-ext pack`：一个 IPK 适用于所有机型 | Python 3.10+、Git、GNU Make、SSH |
 | 原生程序（C、C++、Rust、Go）、屏幕 App、运行时镜像 | `onekvm-distro`：每种机型架构各一个 IPK | 装有 Docker 或 Podman、磁盘远超 100 GB 的 x86_64 Linux；首次构建需要数小时。见[开发环境](docs/environment.zh-CN.md) |
-
-### 使用编码代理
-
-在空目录中启动 Claude Code、Codex 或其他编码代理，发送这一句：
-
-```text
-克隆 https://github.com/onekvm/onekvm-extension-devkit.git，阅读并按其中的 docs/agent-setup.md 帮我搭建 OneKVM 插件开发环境，并创建第一个插件。
-```
-
-代理会问你设备机型和插件要做什么；插件不含编译代码时不搭建构建环境；安装软件或操作设备前也会先征求你的同意。
 
 ### Web 页面和 Shell：无需构建环境
 

@@ -2,6 +2,21 @@
 
 English | [简体中文](README.zh-CN.md)
 
+## Start with a coding agent
+
+Start Claude Code, Codex or another coding agent in an empty directory and
+send it this line:
+
+```text
+Clone https://github.com/onekvm/onekvm-extension-devkit.git, then read and follow its docs/agent-setup.md to set up a OneKVM extension workspace and create my first extension.
+```
+
+The agent asks for the device model and what the extension should do, skips
+the build environment when the extension needs no compiled code, and asks
+again before it installs software or touches the device.
+
+## Overview
+
 Build extensions (plugins) for OneKVM devices: a scaffold and device tool,
 templates, a manifest validator, working examples, guides for the device
 screen and for debugging on a device, and skills for coding agents.
@@ -29,7 +44,7 @@ Its `manifest.json` tells the extension host what it provides:
 | [`skills/`](skills) | Skills for coding agents |
 | [`oe-recipes/`](oe-recipes) | OpenEmbedded layer that builds the examples |
 
-## Quick start
+## Start by hand
 
 What you need on your computer depends on what the extension contains:
 
@@ -37,19 +52,6 @@ What you need on your computer depends on what the extension contains:
 | --- | --- | --- |
 | Web page, shell commands and shell services | `onekvm-ext pack`: one IPK for every machine | Python 3.10+, Git, GNU Make, SSH |
 | Native programs (C, C++, Rust, Go), screen App, runtime image | `onekvm-distro`: one IPK per machine architecture | Linux x86_64 with Docker or Podman and well over 100 GB of disk; the first build takes hours. See [Environment](docs/environment.md) |
-
-### With a coding agent
-
-Start Claude Code, Codex or another coding agent in an empty directory and
-send it this line:
-
-```text
-Clone https://github.com/onekvm/onekvm-extension-devkit.git, then read and follow its docs/agent-setup.md to set up a OneKVM extension workspace and create my first extension.
-```
-
-The agent asks for the device model and what the extension should do, skips
-the build environment when the extension needs no compiled code, and asks
-again before it installs software or touches the device.
 
 ### Web page and shell, without the build environment
 
