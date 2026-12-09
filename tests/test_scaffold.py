@@ -3,6 +3,7 @@
 Run from the repository root: make test
 """
 
+import base64
 import filecmp
 import gzip
 import importlib.machinery
@@ -264,6 +265,78 @@ class ScaffoldTests(unittest.TestCase):
         ipks = self.directory / "weather.ipks"
         ipks.write_bytes(bundle.getvalue())
         self.assertEqual(tool.package_identity(ipks), ("onekvm-extension-weather", "0.2.0-r1"))
+
+    def pack(self, target, *options):
+        return run(TOOL, "pack", target, "-o", self.directory / "out", *options)
+
+    def test_pack_builds_one_package_for_every_machine(self):
+        target = self.new("onekvm-extension-notes", "--name", "Notes")
+        result = self.pack(target, "--release")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        ipk = Path(result.stdout.strip())
+        self.assertEqual(ipk.name, "onekvm-extension-notes_0.1.0-r0_all.ipk")
+        tool = load_tool()
+        self.assertEqual(tool.package_identity(ipk), ("onekvm-extension-notes", "0.1.0-r0"))
+        data = ipk.read_bytes()
+        members = tool.ar_members(data)
+        self.assertEqual(list(members), ["debian-binary", "control.tar.gz", "data.tar.gz"])
+        self.assertEqual(members["debian-binary"], b"2.0\n")
+        with tarfile.open(fileobj=io.BytesIO(members["control.tar.gz"])) as archive:
+            self.assertEqual(archive.getnames(), ["./control"])
+            control = archive.extractfile("./control").read().decode()
+        fields = dict(line.split(": ", 1) for line in control.splitlines())
+        self.assertEqual(fields["Architecture"], "all")
+        self.assertEqual(fields["Depends"], "onekvm-extension-host")
+        self.assertEqual(fields["License"], "MIT")
+        self.assertEqual(fields["X-OneKVM-Extension-Version"], "0.1.0")
+        prefix = "./data/onekvm/apps/notes/0.1.0"
+        with tarfile.open(fileobj=io.BytesIO(members["data.tar.gz"])) as archive:
+            entries = archive.getmembers()
+            manifest = json.load(archive.extractfile(prefix + "/manifest.json"))
+        for entry in entries:
+            name = entry.name.rstrip("/")
+            self.assertTrue(name == prefix or name.startswith(prefix + "/") or prefix.startswith(name + "/"),
+                            entry.name)
+            self.assertEqual((entry.uid, entry.gid, entry.uname), (0, 0, "root"))
+        modes = {entry.name: entry.mode for entry in entries}
+        self.assertEqual(modes[prefix + "/bin/notes"], 0o755)
+        self.assertEqual(modes[prefix + "/web/page.js"], 0o644)
+        self.assertNotIn("architecture", manifest)
+        self.assertEqual(json.loads(base64.b64decode(fields["X-OneKVM-Extension-Manifest"])), manifest)
+        self.assertEqual(Validator(manifest, arch_independent=True).validate(), [])
+        self.assertIn("missing required fields: architecture", Validator(manifest).validate())
+
+    def test_pack_gives_each_development_package_a_newer_version(self):
+        target = self.new("onekvm-extension-notes")
+        result = self.pack(target)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertRegex(Path(result.stdout.strip()).name, r"^onekvm-extension-notes_0\.1\.0-r0\.local\d{17}_all\.ipk$")
+        second = self.pack(target)
+        self.assertEqual(second.returncode, 0, second.stderr)
+        self.assertNotEqual(second.stdout, result.stdout)
+
+    def test_pack_refuses_what_needs_the_build_environment(self):
+        result = self.pack(self.new("onekvm-extension-panel", "--screen-app"))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("compiled screen bundle", result.stderr)
+        bare = self.directory / "bare"
+        shutil.copytree(self.new("onekvm-extension-bare"), bare)
+        (bare / "Makefile").unlink()
+        result = self.pack(bare)
+        self.assertIn("add a Makefile", result.stderr)
+        if shutil.which(os.environ.get("CC", "cc")) is not None:
+            result = self.pack(self.new("onekvm-extension-native", "--backend", "c"))
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("native programs", result.stderr)
+        self.assertFalse((self.directory / "out").exists())
+
+    def test_pack_adds_the_dependencies_the_host_requires(self):
+        tool = load_tool()
+        manifest = {"permissions": ["storage-transaction-write"], "stop_timeout_seconds": 5,
+                    "runtime_identity": "dedicated"}
+        self.assertEqual(tool.package_dependencies(manifest), [
+            "onekvm-extension-host", "onekvm-extension-storage-transaction-write",
+            "onekvm-extension-graceful-stop", "onekvm-extension-dedicated-account"])
 
 
 if __name__ == "__main__":

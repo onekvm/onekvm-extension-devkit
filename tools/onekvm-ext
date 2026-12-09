@@ -9,7 +9,9 @@ system `ssh` client and need root access on a development device.
 from __future__ import annotations
 
 import argparse
+import base64
 import datetime
+import gzip
 import hashlib
 import io
 import json
@@ -20,6 +22,7 @@ import struct
 import subprocess
 import sys
 import tarfile
+import tempfile
 import zlib
 from pathlib import Path
 
@@ -276,6 +279,14 @@ def build_readme(options: argparse.Namespace, repository: str) -> str:
         "\nOn a device with a screen, open the App list and choose "
         f"**{options.name}**. Turn the knob or tap to select an action.\n" if screen else ""
     )
+    build_intro = ""
+    if options.backend == "sh" and not screen:
+        build_intro = (
+            "\nThis extension has no compiled code, so one package installs on every OneKVM\n"
+            "machine. Build it without the OneKVM build environment:\n\n"
+            "```sh\n../onekvm-extension-devkit/tools/onekvm-ext pack .\n```\n\n"
+            "The command prints the path of the IPK in `build/`. Once you add native code\n"
+            "or a screen App, build with `onekvm-distro` instead.\n")
     return f"""# {options.name}
 
 A OneKVM extension created with the
@@ -288,8 +299,8 @@ reset it, and the **Step** setting chooses how much each press adds.
 {chr(10).join(layout)}
 
 ## Build
-
-Keep this repository next to `onekvm-distro` and `onekvm-extension-devkit` in
+{build_intro}
+{"To build it with `onekvm-distro`, keep" if build_intro else "Keep"} this repository next to `onekvm-distro` and `onekvm-extension-devkit` in
 one workspace directory, then register it once and build its IPK:
 
 ```sh
@@ -513,6 +524,220 @@ def command_register(options: argparse.Namespace) -> None:
     print(f"  ONEKVM_DEBUG_WORKTREES={repository} make ONEKVM_MACHINE=<machine> build extension {key}")
 
 
+# ---------------------------------------------------------------- pack
+
+ICON_TYPES = {".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp"}
+MAX_ICON_BYTES = 16 * 1024
+
+
+def makefile_version(directory: Path) -> str | None:
+    try:
+        text = (directory / "Makefile").read_text(encoding="utf-8")
+    except OSError:
+        return None
+    match = re.search(r"^VERSION\s*\?=\s*(\S+)\s*$", text, re.M)
+    return match.group(1) if match else None
+
+
+def package_license(directory: Path) -> str | None:
+    for recipe in recipes(directory):
+        match = re.search(r'^LICENSE\s*=\s*"([^"]+)"', recipe.read_text(errors="replace"), re.M)
+        if match:
+            return match.group(1)
+    try:
+        first = (directory / "LICENSE").read_text(errors="replace").lstrip().splitlines()[0]
+    except (OSError, IndexError):
+        return None
+    return "MIT" if first.strip() == "MIT License" else None
+
+
+def package_dependencies(manifest: dict) -> list[str]:
+    """Package capabilities the extension host requires for these manifest fields."""
+    dependencies = ["onekvm-extension-host"]
+    permissions = manifest.get("permissions", [])
+    for permission in ("storage-continuous-write", "storage-transaction-write"):
+        if permission in permissions:
+            dependencies.append(f"onekvm-extension-{permission}")
+    if "stop_timeout_seconds" in manifest:
+        dependencies.append("onekvm-extension-graceful-stop")
+    if "runtime_identity" in manifest:
+        dependencies.append("onekvm-extension-dedicated-account")
+    return dependencies
+
+
+def icon_data_url(payload: Path, manifest: dict) -> str:
+    icon = manifest.get("icon")
+    if not isinstance(icon, dict) and isinstance(manifest.get("page"), dict):
+        icon = manifest["page"].get("icon")
+    if not isinstance(icon, dict) or icon.get("source") != "custom" or not isinstance(icon.get("path"), str):
+        return ""
+    path = payload / icon["path"]
+    mime = ICON_TYPES.get(path.suffix.lower())
+    try:
+        content = path.read_bytes()
+    except OSError:
+        return ""
+    if not mime or not 1 <= len(content) <= MAX_ICON_BYTES:
+        return ""
+    return f"data:{mime};base64,{base64.b64encode(content).decode('ascii')}"
+
+
+def one_line(value: object) -> str:
+    return " ".join(str(value).split())
+
+
+def control_file(manifest: dict, payload: Path, version: str, license_name: str | None) -> bytes:
+    ident = manifest["id"]
+    default = manifest.get("i18n", {}).get("default", {}) if isinstance(manifest.get("i18n"), dict) else {}
+    summary = one_line(default.get("description") or manifest.get("description") or default.get("name") or ident)
+    canonical = json.dumps(manifest, separators=(",", ":"), sort_keys=True, ensure_ascii=False)
+    installed = sum(path.stat().st_size for path in payload.rglob("*") if path.is_file() and not path.is_symlink())
+    fields = [
+        ("Package", f"onekvm-extension-{ident}"),
+        ("Version", version),
+        ("Description", summary),
+        ("Section", "base"),
+        ("Priority", "optional"),
+        ("Maintainer", one_line(manifest.get("author") or "unknown")),
+        ("License", license_name),
+        ("Architecture", "all"),
+        ("Homepage", manifest.get("homepage")),
+        ("X-OneKVM-Extension-Version", manifest["version"]),
+        ("X-OneKVM-Extension-Manifest", base64.b64encode(canonical.encode()).decode("ascii")),
+        ("Installed-Size", str(installed) if installed else None),
+        ("X-OneKVM-Extension-Icon", icon_data_url(payload, manifest)),
+        ("Depends", ", ".join(package_dependencies(manifest))),
+    ]
+    return "".join(f"{key}: {value}\n" for key, value in fields if value).encode()
+
+
+def tar_gz(entries: list[tuple[tarfile.TarInfo, bytes | None]]) -> bytes:
+    raw = io.BytesIO()
+    with gzip.GzipFile(fileobj=raw, mode="wb", mtime=0) as compressed:
+        with tarfile.open(fileobj=compressed, mode="w", format=tarfile.GNU_FORMAT) as archive:
+            for info, data in entries:
+                archive.addfile(info, io.BytesIO(data) if data is not None else None)
+    return raw.getvalue()
+
+
+def tar_entry(name: str, kind: bytes, mode: int, mtime: int, size: int = 0, link: str = "") -> tarfile.TarInfo:
+    info = tarfile.TarInfo(name)
+    info.type, info.mode, info.mtime, info.size, info.linkname = kind, mode, mtime, size, link
+    info.uid = info.gid = 0
+    info.uname = info.gname = "root"
+    return info
+
+
+def data_entries(stage: Path, root: str, mtime: int) -> list[tuple[tarfile.TarInfo, bytes | None]]:
+    """Archive entries for everything below stage/root, owned by root."""
+    entries: list[tuple[tarfile.TarInfo, bytes | None]] = []
+    parts = root.split("/")
+    for depth in range(1, len(parts)):
+        entries.append((tar_entry("./" + "/".join(parts[:depth]) + "/", tarfile.DIRTYPE, 0o755, mtime), None))
+    for path in [stage / root, *sorted((stage / root).rglob("*"))]:
+        name = "./" + path.relative_to(stage).as_posix()
+        if path.is_symlink():
+            entries.append((tar_entry(name, tarfile.SYMTYPE, 0o777, mtime, link=os.readlink(path)), None))
+        elif path.is_dir():
+            entries.append((tar_entry(name + "/", tarfile.DIRTYPE, 0o755, mtime), None))
+        else:
+            data = path.read_bytes()
+            mode = 0o755 if path.stat().st_mode & 0o111 else 0o644
+            entries.append((tar_entry(name, tarfile.REGTYPE, mode, mtime, size=len(data)), data))
+    return entries
+
+
+def ar_archive(members: list[tuple[str, bytes]]) -> bytes:
+    parts = [b"!<arch>\n"]
+    for name, data in members:
+        header = f"{name + '/':<16}{0:<12}{0:<6}{0:<6}{644:<8}{len(data):<10}`\n"
+        parts += [header.encode("ascii"), data, b"\n" if len(data) % 2 else b""]
+    return b"".join(parts)
+
+
+def command_pack(options: argparse.Namespace) -> None:
+    directory = Path(options.directory).resolve()
+    template = read_manifest_template(directory)
+    ident = template.get("id")
+    if not isinstance(ident, str) or not ID_PATTERN.fullmatch(ident):
+        fail("manifest.json.in has no valid id")
+    screens = sorted({str(item.get("point")) for item in template.get("contributions", [])
+                      if isinstance(item, dict) and str(item.get("point", "")).startswith("screen-display.")})
+    if screens:
+        fail(f"{', '.join(screens)} needs a compiled screen bundle; build this extension with onekvm-distro")
+    if "runtime_image" in template:
+        fail("runtime images need a signed package; build this extension with onekvm-distro")
+    if not (directory / "Makefile").is_file():
+        fail("pack runs make install; add a Makefile like the one onekvm-ext new writes")
+    version = options.version or makefile_version(directory)
+    if not version:
+        fail("set VERSION ?= in the Makefile or pass --version")
+    prefix = f"data/onekvm/apps/{ident}/{version}"
+    output = Path(options.output).resolve() if options.output else directory / "build"
+    with tempfile.TemporaryDirectory(prefix="onekvm-ext-pack-") as temporary:
+        stage = Path(temporary) / "stage"
+        result = subprocess.run(
+            ["make", "-s", "-C", str(directory), "--no-print-directory", "install", f"DESTDIR={stage}",
+             f"PREFIX=/{prefix}", f"VERSION={version}", "ARCH=", f"BUILD_DIR={Path(temporary) / 'build'}"],
+            stdout=sys.stderr)  # stdout carries only the package path
+        if result.returncode != 0:
+            fail("make install failed")
+        payload = stage / prefix
+        manifest_path = payload / "manifest.json"
+        if not manifest_path.is_file():
+            fail(f"make install did not create /{prefix}/manifest.json")
+        native = [path.relative_to(payload).as_posix() for path in sorted(payload.rglob("*"))
+                  if path.is_file() and not path.is_symlink() and path.read_bytes()[:4] == b"\x7fELF"]
+        if native:
+            fail(f"native programs must be built for each machine with onekvm-distro: {', '.join(native)}")
+        outside = [path.relative_to(stage).as_posix() for path in stage.rglob("*")
+                   if not (path.relative_to(stage).as_posix() + "/").startswith(prefix + "/")
+                   and not (prefix + "/").startswith(path.relative_to(stage).as_posix() + "/")]
+        if outside:
+            fail(f"make install wrote outside /{prefix}: /{outside[0]}")
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as error:
+            fail(f"installed manifest.json: {error}")
+        # One package for every machine: the host accepts a manifest without an architecture.
+        manifest.pop("architecture", None)
+        manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        manifest_path.chmod(0o644)
+        check = [sys.executable, "-I", str(VALIDATOR), str(manifest_path), "--version", version,
+                 "--arch-independent", "--payload-root", str(payload)]
+        result = subprocess.run(check, capture_output=True, text=True)
+        if result.returncode != 0:
+            sys.stderr.write(result.stderr.replace(str(manifest_path), "manifest.json"))
+            fail("the installed manifest does not validate")
+        if manifest.get("version") != version or manifest.get("id") != ident:
+            fail("the installed manifest id or version does not match manifest.json.in")
+        if options.release:
+            package_version = f"{version}-r0"
+        else:
+            # UTC time down to milliseconds, so two packs in one second still differ.
+            stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d%H%M%S%f")[:-3]
+            package_version = f"{version}-r0.local{stamp}"
+        mtime = int(os.environ.get("SOURCE_DATE_EPOCH") or datetime.datetime.now().timestamp())
+        control = control_file(manifest, payload, package_version, package_license(directory))
+        control_info = tar_entry("./control", tarfile.REGTYPE, 0o644, mtime, size=len(control))
+        package = ar_archive([
+            ("debian-binary", b"2.0\n"),
+            ("control.tar.gz", tar_gz([(control_info, control)])),
+            ("data.tar.gz", tar_gz(data_entries(stage, prefix, mtime))),
+        ])
+    output.mkdir(parents=True, exist_ok=True)
+    target = output / f"onekvm-extension-{ident}_{package_version}_all.ipk"
+    if options.release:
+        target.write_bytes(package)
+    else:
+        try:
+            with target.open("xb") as stream:  # never replace another development package
+                stream.write(package)
+        except FileExistsError:
+            fail(f"{target} already exists; run pack again")
+    print(target)
+
+
 # ---------------------------------------------------------------- device
 
 
@@ -707,6 +932,14 @@ def main() -> None:
     register.add_argument("--lock", help="lock file to write (default: $ONEKVM_LOCAL_COMPONENT_LOCK, "
                           "else kas/components-local.lock in the distro)")
     register.set_defaults(handler=command_register)
+
+    pack = commands.add_parser("pack", help="package a web page and shell extension without the build environment")
+    pack.add_argument("directory")
+    pack.add_argument("--version", help="extension version (default: VERSION ?= in the Makefile)")
+    pack.add_argument("-o", "--output", help="output directory (default: <directory>/build)")
+    pack.add_argument("--release", action="store_true",
+                      help="use the plain version; by default each package gets a newer development version")
+    pack.set_defaults(handler=command_pack)
 
     deploy = commands.add_parser("deploy", help="install an IPK or IPKS on a development device")
     add_device_arguments(deploy)
