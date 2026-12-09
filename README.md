@@ -35,6 +35,22 @@ You need a Linux host with Git, GNU Make, Python 3, GnuPG, OpenSSL, `flock`
 and Docker or Podman. The first build downloads and compiles a lot; see
 [Environment](docs/environment.md).
 
+### With a coding agent
+
+Paste this into Claude Code, Codex or another coding agent, started in an
+empty directory:
+
+```text
+Set up a OneKVM extension development workspace for me and create my first extension.
+1. Clone https://github.com/onekvm/onekvm-distro.git and https://github.com/onekvm/onekvm-extension-devkit.git side by side into the current directory.
+2. Read onekvm-extension-devkit/README.md and follow the skills in onekvm-extension-devkit/skills/ for every step, starting with onekvm-extension-environment.
+3. Ask me which device model I use and what the extension should do. Check the host requirements and tell me what is missing before installing anything, then prepare onekvm-distro for that model.
+4. Create the extension with onekvm-ext new, link the devkit skills into its skill directory for this agent, commit, check and register it, then build the IPK with the onekvm-distro make targets. The first build takes a long time; wait for it to finish.
+5. Ask me for the device IP address before installing, make sure SSH login works, then install the extension and show me where to open it.
+```
+
+### By hand
+
 1. Create a workspace with the distro and this devkit side by side:
 
    ```sh

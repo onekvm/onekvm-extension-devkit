@@ -33,6 +33,21 @@
 准备一台装有 Git、GNU Make、Python 3、GnuPG、OpenSSL、`flock` 和 Docker 或 Podman 的 Linux 主机。
 首次构建需要下载和编译大量内容。详情见[开发环境](docs/environment.zh-CN.md)。
 
+### 使用编码代理
+
+在空目录中启动 Claude Code、Codex 或其他编码代理，粘贴以下内容：
+
+```text
+帮我搭建 OneKVM 插件开发环境，并创建第一个插件。
+1. 在当前目录并排克隆 https://github.com/onekvm/onekvm-distro.git 和 https://github.com/onekvm/onekvm-extension-devkit.git。
+2. 阅读 onekvm-extension-devkit/README.zh-CN.md，每一步都按 onekvm-extension-devkit/skills/ 中的技能执行，先用 onekvm-extension-environment。
+3. 问我用的是哪个设备机型、插件要做什么。检查主机环境，安装任何软件前先告诉我缺什么，然后为该机型准备 onekvm-distro。
+4. 用 onekvm-ext new 创建插件，把开发工具包的技能链接到插件仓库中本代理的技能目录，提交后检查、注册，再用 onekvm-distro 的 make 命令构建 IPK。首次构建耗时很长，要等它完成。
+5. 安装前先问我设备 IP，确认能通过 SSH 登录，然后安装插件，并告诉我在哪里打开它。
+```
+
+### 手动操作
+
 1. 创建工作区，将发行版和开发工具包放在同一目录下。
 
    ```sh
