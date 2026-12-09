@@ -1,124 +1,59 @@
 # Manifest contract
 
-Use this reference for new or changed `manifest.json` files. The complete
-human-facing reference lives at `docs/manifest.md` in the example repository;
-the installed host and `onekvm-extension.bbclass` remain authoritative.
+Read [the manifest reference](../../../docs/manifest.md) for full field tables and examples.
 
-## Versions and identity
+## Identity and required fields
 
-- `manifest_version` selects the document format. New manifests use integer
-  `1`.
-- `api_version` selects the host contract. New extensions use integer `2`.
-- `version` is the extension release version. Generate it from `@VERSION@`;
-  do not confuse it with either contract version.
-- `id` is stable, matches `^[a-z0-9][a-z0-9-]{1,62}$`, and matches the package
-  suffix in `onekvm-extension-<id>`.
-- Generate `architecture` from `@ARCH@` rather than hard-coding the build host.
-- Put localized `name` and `description` under `i18n`; always provide
-  `default`, `zh`, and `zh-TW`.
+- Use `manifest_version: 1` or `2` with exactly one storage write permission. Legacy manifests can omit it or use `0`.
+- Use `api_version: 2`. Render `version` from `@VERSION@` and `architecture` from `@ARCH@`.
+- Use a stable `id` matching `[a-z0-9][a-z0-9-]{1,62}` and package name `onekvm-extension-<id>`.
+- Provide `i18n.default` with `name` (1–80 characters) and `description` (1–280 characters). Localize with `zh` and `zh-TW` where applicable.
+- Set `kind` to `service`, `protocol`, `network`, `cloud-provider` or `environment`.
+- Declare `permissions`, `capabilities`, `settings_schema` and `secret_fields`, including empty arrays where applicable.
+- Use safe relative paths from the installed extension root and owner-executable files for commands.
 
-Unknown top-level fields are rejected. New API v2 manifests should not use the
-legacy top-level `name`; top-level `description` is not valid.
+## Processes and methods
 
-## Required fields
+- Set `entrypoint` for a resident service. A legacy service may have `lifecycle.enable` and `lifecycle.disable` command arrays and `settings_reload: "watch"`.
+- A `controller` requires `runtime: "executable"`, `entrypoint` and `timeout_seconds` (1–30). It accepts `arguments`. Keep the top-level `entrypoint` and omit legacy hooks and method commands. An optional `stop_timeout_seconds` (1–25) requires a controller. OE adds the `onekvm-extension-graceful-stop` dependency.
+- Prefer a `methods` array. The legacy object keyed by method name is accepted. A command method runs a non-empty `command` vector. Names use `[a-z][a-z0-9_]{0,62}`.
+- `args` items declare `name`, `type` (`string`, `integer`, `number`, `boolean`), boolean `required` and optional boolean `secret`. Only strings may be secret. Required positional arguments go first.
+- The command receives a JSON request object on stdin and supplied non-secret values in argv. Write one JSON object to stdout and diagnostics to stderr.
+- Default `timeout_seconds` is 10. Use 1–30 for ordinary commands and auth cancellation, or 1–120 for `auth_provider.method`.
+- `available_when_disabled` permits calls while disabled. `writes_userdata` applies to command and controller methods and is incompatible with `opkg-admin`.
+- Command-only extensions can omit `entrypoint`, `controller` and `healthcheck`. `environment` also omits `services` and `socket_activation` and leaves `default_enabled` false.
+- `ONEKVM_EXTENSION_DATA`, `ONEKVM_EXTENSION_CONFIG` and `ONEKVM_EXTENSION_SOCKET` identify private persistent data, runtime configuration (with `config.json`) and runtime sockets.
+- `services` accepts up to 16 unique `id` and `i18n` entries. Optional `unit` names a `onekvm-<id>[-suffix].service` or `onekvm-extension-<id>[-suffix].service`.
+- `socket_activation` requires a `network` service entrypoint without a controller or `settings_reload: "watch"`. Set `address_setting` to a string setting and `port_setting` to an integer setting.
 
-Declare these fields for every API v2 extension:
+## Settings, permissions and resources
 
-```text
-id, i18n, version, api_version, architecture, kind, entrypoint,
-permissions, capabilities, settings_schema, secret_fields
-```
+- Use `{"type":"object","additionalProperties":false,"properties":{}}`. Properties have `type` and `title`, and can declare `format`, `default`, `enum`, `minimum`, `maximum`, `maxLength`, `readOnly`, `i18n`, `enabled_when` and `required_when`.
+- `settings_schema.required` names declared properties with defaults. Each `secret_fields` pointer names a top-level string property with `format: "password"`. `i18n.default` for a property equals its `title`.
+- A configurable integer `port` setting participates in runtime TCP conflict checks. Use a numeric range to constrain the setting value.
+- Permissions are `network`, `network-info`, `network-admin`, `opkg-admin`, `container-admin`, `host-root`, `host-unrestricted`, `device-crypto`, `device-video`, `device-kvm`, `device-hid`, `device-i2c`, `device-fb`, `gpio`, `npu`, `npu-models`, `storage-continuous-write` and `storage-transaction-write`.
+- Capabilities are `crypto`, `extensions.contributions`, `system.status`, `video.encoded`, `video.mjpeg`, `video.encode`, `video.configure`, `video.ocr`, `video.webrtc`, `video.edid.read`, `video.edid.write`, `audio.encoded`, `camera.h264`, `hid`, `power` and `auth`.
+- `protocol` requires `network` and a `video.*` or `audio.*` capability. Omit kernel modules, host and network administration, GPIO and device permissions other than `device-crypto`.
+- `settings_output: "runtime"` requires `storage-transaction-write`. `runtime_identity: "dedicated"` and `runtime_image` require a host-managed sandboxed runtime. Add `onekvm-extension-dedicated-account` for a dedicated identity.
+- Declare `resource_limits` with `memory_max` (positive K/M/G), `cpu_quota` (1–999%), `tasks_max` (1–4096) and `limit_nofile` (1–1,048,576). For `host-unrestricted` declare empty strings and integer zeros.
+- An optional `healthcheck` uses `type: "exec"`, `command` and `timeout_seconds` (1–30).
+- A data-only service declares static `contributions` and no device process or web integration. It may omit `entrypoint`, `resource_limits` and `healthcheck`. A browser-only service locks `service_enabled` to read-only false, retains a no-op `entrypoint`, has a Web UI declaration and omits process-side features. It may omit limits and health together.
 
-Also declare `manifest_version: 1`. Use `kind: network` for VPNs, mesh networking,
-tunnels, and DDNS; `kind: protocol` for protocols consuming OneKVM media;
-`kind: cloud-provider` for a OneKVM cloud provider; otherwise use `kind: service`.
-The network category changes discovery and labels, not permissions or lifecycle.
+## Browser and proxy
 
-All executable commands and asset paths are safe POSIX paths relative to the
-installed extension root. Never use absolute paths or `..`.
+- `page` requires `title` and packaged `entrypoint` under `web/`. Renderers are `html` (`.html`, default), `layout` (`.json`), `vue` and `web-component` (`.js`). Register JS pages with the matching ID.
+- `toolbar`, `shell` and `console` each use a packaged `entrypoint` under `web/` ending in `.js`. `toolbox.items` declares up to 16 drawer or window tools.
+- `icon` and `page.icon` accept Lucide or custom SVG/PNG/WebP under `web/`. Custom icons are limited to 16 KiB and PNG/WebP to 128×128.
+- Declare up to 16 non-overlapping `routes`. `file` serves `web/`, `unix` uses a socket filename, `http` requires `network` and a loopback port (1024–65535).
+- `auth: "session"` requires the device session. `passthrough` forwards Authorization to the proxy backend, with a device session still required for files. `public` exposes the route without a device session.
+- `auth_provider` requires a declared `method` and accepts `cancel_method` plus `login` and `enroll` modules under `web/`.
 
-## Settings
+## Contributions
 
-Use an object schema with `additionalProperties: false`. Properties may use
-`string`, `integer`, `number`, or `boolean`, with supported defaults, enum and
-range constraints. Setting names use lowercase identifiers. Localize each
-`title` through an `i18n` object whose `default` exactly matches `title`.
+- `extension_points` entries are `{id, version, aliases?}`. A point name has two lowercase ID segments separated by one dot. Primary and alias names must be unique among active providers.
+- `contributions` entries are `{point, id, version, data?, method?}`. Local IDs match `[a-z0-9][a-z0-9-]{0,62}` and are unique by point. Version is a positive 32-bit unsigned integer matching the point. `data` is provider-defined JSON up to 16 KiB. `method` references a declared public method.
+- `screen-display.app` v1 needs a safe `bundle` with `main.vue-vapor.js` and `main.vue-vapor.pak`, and a shared launcher image or ICO1 `.bin` `icon` inside the bundle. Set a `title` and `i18n` (both `zh-TW` and `zh_tw` work), `controls` (`touch`, `rotary`) and optional `order`.
+- Use `runtime: "pocketjs-vue-vapor"`, `bridge_version: 2` for current Apps, and supported `required_features`. `permissions.rpc` is an array of grants with `methods`, optional `configure` and optional `extension`. An explicit other extension target requires `opkg-admin`.
+- `screen-display.home` and bundled `screen-display.widget` use bridge 2 and `screen-surfaces-v1` and need unique local IDs across executable screen roles. Static `screen-display.widget`, `screen-display.face`, `extend.mcp` and `extend.mqtt` use provider-defined data.
 
-Required settings must have defaults. List a secret in `secret_fields` only
-when it is a top-level string setting with `format: password`, using a JSON
-pointer such as `/password`. Never put secret defaults in a manifest.
-
-`service_enabled` is the conventional switch for a service. A browser-only
-extension may define it as read-only with a `false` default to prevent the
-placeholder entrypoint from becoming resident.
-
-## Optional declarations
-
-- `extension_points`: provider-owned names such as `extend.mcp` or `extend.mqtt`; optional `aliases` preserve previous names. Ownership comes from the declaring manifest, independently of the name.
-- `contributions`: protocol-specific metadata and an optional declared public `method`; reuse the same public method across MCP and MQTT.
-- `device_compatibility`: preferred machine/variant allowlist. Do not combine
-  it with legacy `device_variants`.
-- `default_enabled`: initial activation state; defaults to false.
-- `memory_budget`: admission budget such as `8M`.
-- `runtime_identity: "dedicated"`: run a host-managed API v2 plugin under its own unprivileged Linux user and private primary group. Add the package dependency `onekvm-extension-dedicated-account`. See [runtime account and migration](https://github.com/onekvm/onekvm-extension-host/blob/main/docs/extension-runtime-identity.md).
-- `activation_conflicts`: incompatible extension IDs, optionally by machine.
-- `services`: named processes managed by a controller.
-- `page`: Advanced Settings UI using `html`, `layout`, `vue`, or `web-component`.
-- `toolbar`: console toolbar contribution. The entrypoint is a JavaScript file under `web/` that calls `OneKVMPluginUI.v1.toolbar.register`.
-- `toolbox`: console tools. Items may use the default padded layout or validated `layout: edge-to-edge` when the tool owns its complete content rectangle.
-- `shell`: cross-feature Shell methods. The JavaScript entrypoint under `web/` calls `OneKVMPluginUI.v1.shell.register` and receives a host scoped to the same extension.
-- `console`: console-entry hook, `{ "entrypoint": "web/console.js" }`. Registers `OneKVMPluginUI.v1.console.register(id, {apiVersion: 1, onLoad})`; shown as a risky browser-code capability in plugin details.
-- `routes`: up to 16 extension-relative HTTP routes.
-- `lifecycle`: legacy enable/disable hooks.
-- `controller` and `methods`: declarative process management and callable API.
-- `settings_reload: watch`: opt into config-file watching for a legacy service.
-- `icon`: a Lucide name or an image below `web/`.
-- `video`: standard independent encoder settings.
-
-## Access rules
-
-Request only permissions actually used: `network`, `network-info`,
-`storage-continuous-write`, `storage-transaction-write`, `network-admin`, `opkg-admin`, `host-root`, `device-crypto`, `device-video`, `npu`, `npu-models`, `device-kvm`, `device-hid`,
-`device-i2c`, `device-fb`, `gpio`, or `host-unrestricted`. `host-root` changes
-the helper identity but keeps the standard extension sandbox.
-`host-unrestricted` is a high-risk exception that runs as root without the
-extension sandbox or resource limits; reserve it for an explicit full-host
-administration surface. Request only consumed
-capabilities: `crypto`, `extensions.contributions`, `video.encoded`, `video.mjpeg`, `video.encode`, `video.ocr`, `audio.encoded`, `hid`, or `power`.
-`extensions.contributions` lets a provider discover and invoke contributions to
-its own points through the local control socket; see
-`onekvm-core/docs/extension-contributions-v1.md`.
-
-A `protocol` extension must request `network` and at least one media
-capability. It cannot request kernel modules, media device permissions, GPIO,
-or network administration. `device-crypto` only exposes the native crypto
-backend's restricted offload node and group. Consume OneKVM media/input and
-crypto APIs; algorithms and DMA belong to the backend. New crypto consumers
-request the `crypto` capability and use `/run/onekvm/extension-crypto.sock` with
-memfd/eventfd. They need neither `device-crypto` nor a machine backend DSO.
-
-## Resources and health
-
-Device-side extensions declare bounded `memory_max`, `cpu_quota`, `tasks_max`,
-and `limit_nofile` values.
-For `host-unrestricted`, declare empty strings and zeroes because the host adds
-none of those extension limits.
-Browser-only extensions may omit `resource_limits` and `healthcheck` together
-when `service_enabled` is read-only with default `false`, there is a frontend
-contribution, and no device-side permissions, capabilities, methods, controllers,
-services, hooks, routes, sockets, kernel modules, directories or media/auth providers
-are declared. Keep a no-op entrypoint for compatibility with the current host.
-These systemd limits cannot constrain browser workers.
-
-A data-only service uses an empty `entrypoint` and supplies static
-`contributions` without methods. It can omit `resource_limits` and
-`healthcheck`. It declares no code, permissions, capabilities or device
-runtime. See the host's [extension points](https://github.com/onekvm/onekvm-extension-host/blob/main/docs/extension-points.md)
-for consumers and data contracts.
-
-For device-side services, define an executable health check with a short timeout. The command must
-perform a real local readiness check when the extension depends on resources;
-do not contact arbitrary external services.
-
-Generate the final manifest during install, then validate both the template
-and staged payload with `scripts/validate_manifest.py`.
+Validate each rendered manifest and staged payload with `scripts/validate_manifest.py <manifest> --payload-root <dir>`. [Extension points](https://github.com/onekvm/onekvm-extension-host/blob/main/docs/extension-points.md)
