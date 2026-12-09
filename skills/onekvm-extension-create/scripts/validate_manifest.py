@@ -240,9 +240,11 @@ def console_errors(value, payload_root=None):
 
 
 class Validator:
-    def __init__(self, document: Any, payload_root: Path | None = None):
+    def __init__(self, document: Any, payload_root: Path | None = None, arch_independent: bool = False):
         self.document = document
         self.payload_root = payload_root
+        # Packages built for "all" machines: the host accepts a manifest without an architecture.
+        self.arch_independent = arch_independent
         self.errors: list[str] = []
 
     def error(self, message: str) -> None:
@@ -462,6 +464,8 @@ class Validator:
         if unknown:
             self.error(f"unknown top-level fields: {', '.join(sorted(unknown))}")
         required = {"id", "version", "api_version", "architecture", "permissions"} if legacy else REQUIRED_FIELDS
+        if self.arch_independent:
+            required = required - {"architecture"}
         missing = required - set(doc)
         if missing:
             self.error(f"missing required fields: {', '.join(sorted(missing))}")
@@ -504,7 +508,12 @@ class Validator:
                     self.error(f"cannot verify runtime_image: {error}")
         if not isinstance(doc.get("version"), str) or not VERSION.fullmatch(doc["version"]):
             self.error("version has an invalid format")
-        if doc.get("architecture") not in tuple(ARCHITECTURES):
+        if self.arch_independent:
+            if doc.get("architecture", "") != "":
+                self.error("an architecture-independent package must not set architecture")
+            if "runtime_image" in doc:
+                self.error("runtime_image requires an architecture")
+        elif doc.get("architecture") not in tuple(ARCHITECTURES):
             self.error("architecture must identify a OneKVM target (aarch64, arm, riscv64, or x86_64)")
         if legacy and not isinstance(doc.get("kind", ""), str):
             self.error("kind must be a string")
@@ -1130,6 +1139,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--version", default="1.0.0", help="value substituted for @VERSION@")
     parser.add_argument("--arch", default="x86_64", help="value substituted for @ARCH@")
     parser.add_argument("--payload-root", type=Path, help="also verify staged payload files and executable bits")
+    parser.add_argument("--arch-independent", action="store_true",
+                        help="the manifest is for a package that installs on every machine (no architecture)")
     return parser.parse_args()
 
 
@@ -1149,7 +1160,7 @@ def main() -> int:
     except json.JSONDecodeError as error:
         print(f"{args.manifest}:{error.lineno}:{error.colno}: {error.msg}", file=sys.stderr)
         return 1
-    errors = Validator(document, args.payload_root).validate()
+    errors = Validator(document, args.payload_root, args.arch_independent).validate()
     if errors:
         for error in errors:
             print(f"{args.manifest}: {error}", file=sys.stderr)
