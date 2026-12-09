@@ -35,6 +35,8 @@ rm -f /run/onekvm/allow-unsigned-extension-packages
 onekvm-extension status <id>
 ```
 
+If the file already exists, `deploy` neither creates nor removes it.
+
 `--no-enable` installs without enabling. While the file in `/run/onekvm`
 exists, **Plugins → Install local IPK or IPKS** in the web UI also accepts
 unsigned packages (up to 32 MiB). A reboot removes the file.

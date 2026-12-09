@@ -32,6 +32,8 @@ rm -f /run/onekvm/allow-unsigned-extension-packages
 onekvm-extension status <id>
 ```
 
+如果标记文件已存在，`deploy` 不会再创建它，也不会删除它。
+
 加上 `--no-enable` 可在安装后保持禁用。`/run/onekvm` 下的标记文件存在时，Web 界面中的
 **插件 → 安装本地 IPK 或 IPKS** 也接受未签名包，大小上限为 32 MiB。重启会移除此文件。
 

@@ -35,16 +35,13 @@
 
 ### 使用编码代理
 
-在空目录中启动 Claude Code、Codex 或其他编码代理，粘贴以下内容：
+在空目录中启动 Claude Code、Codex 或其他编码代理，发送这一句：
 
 ```text
-帮我搭建 OneKVM 插件开发环境，并创建第一个插件。
-1. 在当前目录并排克隆 https://github.com/onekvm/onekvm-distro.git 和 https://github.com/onekvm/onekvm-extension-devkit.git。
-2. 阅读 onekvm-extension-devkit/README.zh-CN.md，每一步都按 onekvm-extension-devkit/skills/ 中的技能执行，先用 onekvm-extension-environment。
-3. 问我用的是哪个设备机型、插件要做什么。检查主机环境，安装任何软件前先告诉我缺什么，然后为该机型准备 onekvm-distro。
-4. 用 onekvm-ext new 创建插件，把开发工具包的技能链接到插件仓库中本代理的技能目录，提交后检查、注册，再用 onekvm-distro 的 make 命令构建 IPK。首次构建耗时很长，要等它完成。
-5. 安装前先问我设备 IP，确认能通过 SSH 登录，然后安装插件，并告诉我在哪里打开它。
+克隆 https://github.com/onekvm/onekvm-extension-devkit.git，阅读并按其中的 docs/agent-setup.md 帮我搭建 OneKVM 插件开发环境，并创建第一个插件。
 ```
+
+代理会问你设备机型和插件要做什么；安装软件或操作设备前也会先征求你的同意。
 
 ### 手动操作
 
@@ -132,9 +129,10 @@ NanoKVM Pro 和 NanoKVM Go 的软件包架构相同，同一份 IPK 可在两者
 ```sh
 mkdir -p .claude/skills
 ln -s "$(realpath ../onekvm-extension-devkit)"/skills/onekvm-extension-* .claude/skills/
+echo '/.claude/skills/onekvm-extension-*' >> .git/info/exclude
 ```
 
-根据需要，将 `.claude/skills/` 换成 `.agents/skills/` 或代理读取的目录。
+最后一行让这些指向本机路径的链接不会被提交。根据需要，将 `.claude/skills/` 换成 `.agents/skills/` 或代理读取的目录。
 技能以仓库根目录为基准引用本仓库中的文件，因此请将开发工具包仓库保留在工作区中。
 
 ## 要求

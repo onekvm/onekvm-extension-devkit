@@ -37,17 +37,15 @@ and Docker or Podman. The first build downloads and compiles a lot; see
 
 ### With a coding agent
 
-Paste this into Claude Code, Codex or another coding agent, started in an
-empty directory:
+Start Claude Code, Codex or another coding agent in an empty directory and
+send it this line:
 
 ```text
-Set up a OneKVM extension development workspace for me and create my first extension.
-1. Clone https://github.com/onekvm/onekvm-distro.git and https://github.com/onekvm/onekvm-extension-devkit.git side by side into the current directory.
-2. Read onekvm-extension-devkit/README.md and follow the skills in onekvm-extension-devkit/skills/ for every step, starting with onekvm-extension-environment.
-3. Ask me which device model I use and what the extension should do. Check the host requirements and tell me what is missing before installing anything, then prepare onekvm-distro for that model.
-4. Create the extension with onekvm-ext new, link the devkit skills into its skill directory for this agent, commit, check and register it, then build the IPK with the onekvm-distro make targets. The first build takes a long time; wait for it to finish.
-5. Ask me for the device IP address before installing, make sure SSH login works, then install the extension and show me where to open it.
+Clone https://github.com/onekvm/onekvm-extension-devkit.git, then read and follow its docs/agent-setup.md to set up a OneKVM extension workspace and create my first extension.
 ```
+
+The agent asks for the device model and what the extension should do, and
+asks again before it installs software or touches the device.
 
 ### By hand
 
@@ -139,9 +137,11 @@ directory, for example from your extension repository:
 ```sh
 mkdir -p .claude/skills
 ln -s "$(realpath ../onekvm-extension-devkit)"/skills/onekvm-extension-* .claude/skills/
+echo '/.claude/skills/onekvm-extension-*' >> .git/info/exclude
 ```
 
-Use `.agents/skills/` or the directory your agent reads instead of
+The last line keeps the links, which point to paths on your host, out of
+commits. Use `.agents/skills/` or the directory your agent reads instead of
 `.claude/skills/` where appropriate. The skills refer to files of this
 repository by paths relative to its root, so keep the devkit checkout in your
 workspace.
