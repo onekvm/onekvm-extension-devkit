@@ -1,0 +1,97 @@
+# Releasing an extension
+
+English | [简体中文](release.zh-CN.md)
+
+## Versions
+
+- `version` in the installed manifest comes from the recipe's `PV` (the
+  `_<version>.bb` part of the recipe file name). Raise it for every release.
+- Raise it whenever `web/` changes: the browser addresses page files by
+  extension version.
+- `PR` (package revision) is for packaging-only rebuilds of the same version.
+- Working-tree builds add `.debug<UTC time>` to the revision. Do not publish
+  them.
+
+## Pinned build
+
+A release is built from a commit, not from the working tree:
+
+1. Commit and tag the extension (`git tag v0.2.0`).
+2. Rename the recipe to the new version if `PV` changed.
+3. Run `onekvm-ext register <extension directory>` to write the commit into
+   `kas/components-local.lock`.
+4. Build without `ONEKVM_DEBUG_WORKTREES`:
+   `make ONEKVM_MACHINE=<machine> build extension <key>`.
+5. Repeat step 4 for each package architecture you support (see
+   [Environment](environment.md#machines)).
+
+When the repository is public, set `ONEKVM_COMPONENT_GIT_URI` in the recipe
+to its HTTPS Git URL and use that URL in the lock line (`https://…`), so other
+people can build the same commit.
+
+## Ways to distribute
+
+| Way | Who can install | What you need |
+| --- | --- | --- |
+| IPK file for testers | Users with root on a development device | Testers install it as in [Debugging](debugging.md#install-a-development-build) |
+| Your own package source | Anyone who adds your source in the Plugin Marketplace | A web server and an OpenPGP signing key |
+| OneKVM package feed | Every OneKVM user | Review by the OneKVM project |
+
+Devices verify signatures: a normal installation accepts packages from a
+package source signed by a key the device trusts, or offline bundles (IPKS)
+signed with the OneKVM feed key. Unsigned packages install only after root
+allows them for the current boot.
+
+### Your own package source
+
+A package source is an opkg feed: a directory served over HTTPS with the IPKs,
+an index and a detached signature of the index.
+
+```text
+https://example.com/onekvm/aarch64_cortex-a53/
+├── Packages        index of the IPKs in this directory
+├── Packages.gz     the same, gzip-compressed
+├── Packages.asc    ASCII-armored detached OpenPGP signature of Packages
+└── onekvm-extension-weather_0.2.0-r0_aarch64_cortex-a53.ipk
+```
+
+1. Create a signing key once and keep the private key off the server:
+   `gpg --quick-generate-key "Weather extension feed" ed25519 sign never`.
+2. Build the index with an opkg index tool, for example `opkg-make-index`
+   from opkg-utils: `opkg-make-index . > Packages && gzip -k9 Packages`.
+3. Sign it: `gpg --armor --detach-sign --local-user <key ID> --output Packages.asc Packages`.
+4. Export the public key: `gpg --armor --export <key ID> > feed-key.asc`.
+5. Publish one directory per package architecture.
+
+Users add the source in the **Plugin Marketplace** page with one feed line per
+architecture and your public key, for example:
+
+```text
+src/gz weather https://example.com/onekvm/aarch64_cortex-a53
+```
+
+Feed lines are `src/gz <name> <URL>` (or `src`); the name may contain letters,
+digits, `-`, `_` and `.`. The device refuses a custom source without a public
+key that can sign. After saving, your extensions appear in the marketplace
+and install and update like built-in ones.
+
+### OneKVM package feed
+
+Extensions in the OneKVM feed are listed in the distro's
+`kas/components-extensions.lock` and signed by the OneKVM project. Open an
+issue or a pull request on
+[`onekvm-distro`](https://github.com/onekvm/onekvm-distro) with the
+public repository, the commit, the machines you tested and what the extension
+does. Expect review of permissions, capabilities and network access.
+
+## Release checklist
+
+1. `tools/onekvm-ext check <extension directory>` passes.
+2. The pinned build succeeds for every supported architecture without QA
+   warnings.
+3. Fresh install, upgrade from the previous version, disable, enable and
+   removal work on a device; settings and data survive the upgrade.
+4. Every method, the page and the screen App work in English, Simplified
+   Chinese and Traditional Chinese.
+5. Permissions and capabilities are the minimum the extension needs.
+6. The version is raised and the change log or release notes say what changed.

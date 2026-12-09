@@ -13,5 +13,5 @@ new instance, while opening it twice focuses the existing instance. Unsaved
 settings use the host's save/discard/cancel dialog.
 
 See [Toolbox API v1](https://github.com/onekvm/onekvm-ui/blob/master/docs/extension-toolbox-v1.md) for the
-registration contract. This source is packaged by the distro's
+registration contract. This source is packaged by the devkit layer's
 `onekvm-extension-example-toolbox` recipe.

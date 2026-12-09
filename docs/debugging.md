@@ -1,0 +1,149 @@
+# Debugging on a device
+
+English | [简体中文](debugging.zh-CN.md)
+
+Use a device you can reset. Development installs need root on the device.
+
+## Prepare the device
+
+1. Sign in to the web UI as an administrator.
+2. Open **Advanced settings → Services → SSH settings**, add your public key
+   under **Allowed SSH public keys** and save. Password login is disabled, so
+   an empty list means no SSH access. Make sure the SSH service is running.
+3. Check access: `ssh root@<device IP> onekvm-extension list`.
+
+`onekvm-ext` uses your normal `ssh` client. Add `-p <port>` or
+`-i <key file>` after the command name when you need them, or set up a host
+alias in `~/.ssh/config`.
+
+## Install a development build
+
+Devices install only signed packages unless root allows unsigned local
+packages for the current boot. `onekvm-ext deploy` does this around one
+installation:
+
+```sh
+tools/onekvm-ext deploy root@<device IP> onekvm-extension-weather_0.1.0-r0.debug20261209101500_aarch64_cortex-a53.ipk
+```
+
+It streams the package to the device and runs:
+
+```sh
+install -m 0600 /dev/null /run/onekvm/allow-unsigned-extension-packages
+onekvm-extension install-local --enable-after-install=true < package.ipk
+rm -f /run/onekvm/allow-unsigned-extension-packages
+onekvm-extension status <id>
+```
+
+`--no-enable` installs without enabling. While the file in `/run/onekvm`
+exists, **Plugins → Install local IPK or IPKS** in the web UI also accepts
+unsigned packages (up to 32 MiB). A reboot removes the file.
+
+## The edit–build–install loop
+
+1. Edit the extension.
+2. Build the working tree:
+   `ONEKVM_DEBUG_WORKTREES=<repository> make ONEKVM_MACHINE=<machine> build extension <key>`.
+3. `tools/onekvm-ext deploy root@<device IP> <new IPK>`.
+4. Check the result, as below.
+
+What happens to each part after an install:
+
+| Part | After installing a new build |
+| --- | --- |
+| Command methods | The next call runs the new program |
+| Services and controllers | The host restarts them with the new version |
+| Web page | Leave the page and open it again; page files are not cached |
+| Screen App | Return to the App list and open the App again; the new bundle starts |
+| Screen widgets and homes | Reload automatically when their bundle changes |
+
+## Inspect
+
+| Command | Shows |
+| --- | --- |
+| `tools/onekvm-ext status <dest> [<id>]` | Installed version, enabled state and health |
+| `tools/onekvm-ext invoke <dest> <id> <method> ['<json>']` | Calls a method like the web page does and prints its JSON result |
+| `tools/onekvm-ext logs <dest> <id> [-n 200] [-f]` | Journal of the extension's units and of the extension host |
+| `tools/onekvm-ext screen <dest>` | Screen App registration errors, App faults and catalog errors |
+
+On the device itself:
+
+```sh
+onekvm-extension list
+onekvm-extension detail <id>            # manifest, state, methods
+onekvm-extension health <id>
+printf '{"amount":2}' | onekvm-extension invoke <id> <method>
+echo '{"settings":{"step":3}}' | onekvm-extension configure <id>
+onekvm-extension restart <id>
+systemctl status 'onekvm-extension-<id>*'
+journalctl -u 'onekvm-extension-<id>*' -u onekvm-extension-host.service -f
+```
+
+The main process runs in `onekvm-extension-<id>.service` (with
+`onekvm-extension-<id>.socket` for socket activation) and command methods in
+`onekvm-extension-<id>@helper.service`;
+`systemctl list-units 'onekvm-extension-<id>*'` lists all of them.
+`configure` takes `{"settings": {...}}` and optionally `"enabled": true|false`.
+
+## Run a method by hand
+
+A command method gets the request JSON on stdin and the declared non-secret
+arguments on its command line, and prints one JSON value. To test the program
+without the host, run it with the same environment:
+
+```sh
+mkdir -p /tmp/ext-data /tmp/ext-config
+printf '{"step":2}' >/tmp/ext-config/config.json
+printf '{}' | ONEKVM_EXTENSION_DATA=/tmp/ext-data \
+  ONEKVM_EXTENSION_CONFIG=/tmp/ext-config \
+  /data/onekvm/apps/<id>/<version>/bin/<program> increment
+```
+
+Inside the host the program runs as a dedicated user with the manifest's
+`resource_limits`; the installed version directory is read-only and only
+`$ONEKVM_EXTENSION_DATA` is writable. A method that works by hand but fails
+from the host usually writes outside the data directory, exceeds its memory
+limit (the journal shows the OOM kill) or prints more than one JSON value.
+
+## Web page
+
+Open the browser developer tools on the extension page. Errors thrown while
+the page script loads appear in the console; `props.host.invoke()` failures
+reject with the host's message. The page script is loaded again when you
+leave and reopen the page.
+
+## Screen App
+
+- `tools/onekvm-ext screen <dest>` lists why an App did not register (for
+  example a missing `icon.bin` or an unknown `required_features` entry) and
+  recent guest faults.
+- In the web UI, **Screen display → Remote display** shows the real screen
+  and accepts touch and knob input.
+- **Screen display → Developer** shows the component tree of a running App,
+  its console output and errors, evaluates JavaScript, and pauses or steps
+  frames.
+
+See [Screen](screen.md#debugging) for details.
+
+## Common problems
+
+| Symptom | Cause and fix |
+| --- | --- |
+| `install-local` rejects an unsigned package | The marker file is missing; use `onekvm-ext deploy`, or create it as root first |
+| Install fails with an architecture error | Build for the device's machine (see [Environment](environment.md#machines)) |
+| Method returns `decode method response` | The program printed nothing, text, or more than one JSON value on stdout; print diagnostics to stderr |
+| Method times out | Default limit is 10 s (`timeout_seconds` up to 30); move long work to a service |
+| `method … is unavailable while extension … is disabled` | Enable the extension or set `available_when_disabled` |
+| Page shows an old version | Leave and reopen the page; the host serves the installed version only |
+| App missing from the screen | Check `onekvm-ext screen`; the extension must be enabled |
+| App shows `?` or empty boxes | Characters are missing from the bundle fonts; see [Screen](screen.md#text-and-fonts) |
+
+## Clean up
+
+```sh
+ssh root@<device IP> onekvm-extension remove <id>   # keep settings and data
+ssh root@<device IP> onekvm-extension purge <id>    # also delete them
+```
+
+Remove `/run/onekvm/allow-unsigned-extension-packages` if you created it by
+hand, or reboot the device.

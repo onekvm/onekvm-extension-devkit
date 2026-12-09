@@ -1,23 +1,26 @@
-# OneKVM Extension Development Guide
+# Extension runtime
 
-[简体中文](development.zh-CN.md)
+English | [简体中文](runtime.zh-CN.md)
 
-## Recommended repository layout
+## Repository layout
+
+`onekvm-ext new` creates this layout:
 
 ```text
-onekvm-extension-example/
-├── CMakeLists.txt or Makefile
+onekvm-extension-<id>/
 ├── LICENSE
 ├── README.md
-├── manifest.json.in
-├── src/ or bin/
-├── tests/
-└── web/
+├── Makefile            build and install rules (or CMakeLists.txt)
+├── manifest.json.in    manifest with @VERSION@ and @ARCH@
+├── bin/ or src/        command methods and services
+├── web/                page assets
+├── screen-app/         optional screen App
+└── oe-recipes/         OpenEmbedded layer with the recipe
 ```
 
-Keep the repository responsible for compiling and installing its complete
-payload. The distro recipe supplies `VERSION`, `ARCH`, `DESTDIR`, and the final
-extension prefix.
+The repository compiles and installs its complete payload. The recipe passes
+`VERSION`, `ARCH`, `DESTDIR` and the installation prefix
+`/data/onekvm/apps/<id>/<version>` to its install target.
 
 ## Select a runtime model
 
@@ -30,9 +33,46 @@ extension prefix.
 | Protocol | A network protocol consumes OneKVM audio/video | `kind: protocol`, `network`, media capabilities |
 
 Prefer a host-rendered `layout` page for ordinary settings. Use a Vue page only
-when the UI needs richer state, validation, or public method calls. A command
-method validates the `invoke()` request against its typed arguments, appends
-them to the command in order, and returns the CLI's JSON stdout.
+when the UI needs richer state, validation, or method calls.
+
+## Command methods
+
+A command method runs a packaged program for each call and needs no resident
+process. The extension can be enabled with no `entrypoint`, `controller` or
+`healthcheck` at all.
+
+```json
+"methods": [
+  {"name": "status", "command": ["bin/weather", "status"]},
+  {
+    "name": "set_city",
+    "command": ["bin/weather", "set-city"],
+    "args": [
+      {"name": "city", "type": "string", "required": true},
+      {"name": "api_key", "type": "string", "required": false, "secret": true}
+    ],
+    "timeout_seconds": 15,
+    "writes_userdata": true
+  }
+]
+```
+
+For each call the host:
+
+1. Rejects unknown, missing or wrongly typed request fields. Types are
+   `string`, `integer`, `number` and `boolean`; required arguments come first.
+2. Appends the non-secret argument values to `command` in declaration order.
+   Secret values are never put on the command line.
+3. Runs the program in the extension's sandbox with the full request JSON on
+   stdin, and returns the one JSON value the program prints on stdout.
+
+Read stdin even if you do not need it. Write diagnostics to stderr. Input and
+output are limited to 1 MiB each. The default timeout is 10 s; set
+`timeout_seconds` between 1 and 30. Set `writes_userdata` when the method
+changes files in the data directory, so the host serializes it with package
+changes. Methods are rejected while the extension is disabled unless
+`available_when_disabled` is true. The protocol is specified in
+[extension-command-method-v1](https://github.com/onekvm/onekvm-extension-host/blob/main/docs/extension-command-method-v1.md).
 
 ## Page renderers
 
@@ -160,7 +200,8 @@ do not include it as an argument. Never log secrets.
 
 ## Build and install
 
-A Makefile install target follows the pattern:
+The recipe calls the repository's build system; payload rules live in the
+repository, not in `do_install`. A Makefile install target follows the pattern:
 
 ```make
 PREFIX ?= /usr/local
@@ -176,27 +217,42 @@ install:
 		manifest.json.in >$(DESTDIR)$(PREFIX)/manifest.json
 ```
 
-CMake projects should expose cached version/architecture variables, use
-`configure_file()`, and install every runtime asset. Avoid implementing the
-payload layout directly in `do_install`; the recipe should call the project's
-install target.
-
-A typical recipe contains:
+The recipe that `onekvm-ext new` writes:
 
 ```bitbake
-SUMMARY = "OneKVM example extension"
-LICENSE = "GPL-3.0-only"
-LIC_FILES_CHKSUM = "file://LICENSE;md5=1ebbd3e34237af26da5dc08a4e440464"
+SUMMARY = "Weather OneKVM extension"
+LICENSE = "MIT"
+LIC_FILES_CHKSUM = "file://LICENSE;md5=<md5 of LICENSE>"
 
-SRC_URI = "git://github.com/onekvm/onekvm-extension-example.git;protocol=https;branch=main"
-SRCREV = "<pinned commit>"
+ONEKVM_COMPONENT_GIT_URI ??= "git://github.com/<account>/onekvm-extension-weather.git;protocol=https;branch=main"
+ONEKVM_COMPONENT_SRCREV ??= ""
+SRC_URI = "${ONEKVM_COMPONENT_GIT_URI}"
+SRCREV = "${ONEKVM_COMPONENT_SRCREV}"
 
-inherit cmake pkgconfig onekvm-extension
+inherit onekvm-extension onekvm-screen-app
 
-ONEKVM_EXTENSION_ID = "example"
+ONEKVM_EXTENSION_ID = "weather"
 ONEKVM_EXTENSION_API_VERSION = "2"
-ONEKVM_EXTENSION_MANIFEST_TEMPLATE = "${S}/manifest.json.in"
 
+do_configure[noexec] = "1"
+
+do_compile() {
+    oe_runmake -C ${S} BUILD_DIR=${B}/build
+}
+
+do_install() {
+    oe_runmake -C ${S} install BUILD_DIR=${B}/build \
+        DESTDIR=${D} PREFIX=${ONEKVM_EXTENSION_ROOT} \
+        VERSION=${PV} ARCH=${TARGET_ARCH}
+}
+```
+
+The component lock sets the source URL and commit; working-tree builds use
+the checkout directly. Drop `onekvm-screen-app` when there is no screen App.
+
+For CMake, `inherit cmake` and pass the prefix and version:
+
+```bitbake
 EXTRA_OECMAKE += " \
     -DCMAKE_INSTALL_PREFIX=${ONEKVM_EXTENSION_ROOT} \
     -DONEKVM_EXTENSION_VERSION=${PV} \
@@ -204,8 +260,20 @@ EXTRA_OECMAKE += " \
 "
 ```
 
-Use `oe_runmake install DESTDIR=${D} PREFIX=${ONEKVM_EXTENSION_ROOT}` for
-Makefile-based projects.
+and use `configure_file(... @ONLY)` for the manifest. Rust (`inherit cargo`),
+Go and other OE classes work the same way: build with the recipe's toolchain
+and install below `${ONEKVM_EXTENSION_ROOT}`.
+
+Build npm or pnpm pages (Vite, Vue single-file components) in the recipe
+instead of committing their output: `inherit onekvm-web`, call
+`onekvm_web_build` at the start of `do_compile`, and point the install target
+at `${ONEKVM_WEB_BUILD_DIR}/<output directory>`. Commit the lockfile and
+ignore the output. `ONEKVM_WEB_SCRIPT` names the package script, `build:web`
+by default.
+
+The `onekvm-extension` class packages everything below the extension root,
+builds a gzip IPK named `onekvm-extension-<id>`, and runs the extension QA:
+the manifest is validated and every file it references must exist.
 
 ### NanoKVM native code
 
@@ -244,19 +312,17 @@ while they run. The build generates `runtime/<id>.raw` and its SHA-256 in the
 packaged `manifest.json`. Leave `runtime_image` out of the source manifest.
 Build with the same target and system version that will install the package.
 
-Run `make ONEKVM_MACHINE=<machine> build extension <id>` as usual. Publish via
-the project's signed feed with `make feed stage` and the existing feed release
-operation. On a target image providing `onekvm-extension-runtime-image`,
-install from Marketplace or run `onekvm-extension install <id>`. Older images
-require a signed system update before the package can be installed. Small
-hybrid IPKs can also be delivered in publisher-signed IPKS v2. Use the signed
-feed for packages above the 32 MiB local upload limit. The SquashFS image may
-be up to 240 MiB. Allow disk space for the download, installed package, and
-rollback data during upgrades. See the [worked example](../examples/runtime-image/README.md).
+Run `make ONEKVM_MACHINE=<machine> build extension <key>` as usual. On a
+target image providing `onekvm-extension-runtime-image`, install from a
+package source or, during development, with `onekvm-ext deploy`. Use a package
+source for packages above the 32 MiB local upload limit. The SquashFS image
+may be up to 240 MiB. Allow disk space for the download, installed package,
+and rollback data during upgrades. See the
+[worked example](../examples/runtime-image/README.md) and [Release](release.md).
 
 ## Test and release checklist
 
-1. Run the manifest validator with a concrete architecture and version.
+1. Run `tools/onekvm-ext check` (manifest validator, icon, titles, license checksum).
 2. Build with warnings enabled and run unit/controller/UI syntax tests.
 3. Stage the install tree and check that all referenced files exist and
    executables have the executable bit.
@@ -265,7 +331,6 @@ rollback data during upgrades. See the [worked example](../examples/runtime-imag
 5. Confirm the permission and capability lists are minimal.
 6. Test enable, disable, config update, reconcile, health, and every method.
 7. Bump the extension version when `web/` changes.
-8. Update the OE recipe `SRCREV`, license checksum, and package revision/version
-   as required.
-9. Run the `onekvm-extension` OE QA and build the final IPK/IPKS artifact.
-10. Commit or push only when the maintainer requests it.
+8. Update the license checksum and the recipe version, and register the
+   release commit in the component lock.
+9. Build the pinned release IPK; the `onekvm-extension` QA runs as part of it.
