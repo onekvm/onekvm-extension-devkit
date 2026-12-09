@@ -1,0 +1,131 @@
+{
+  "manifest_version": 1,
+  "id": "example-hello",
+  "i18n": {
+    "default": {
+      "name": "Hello",
+      "description": "Count from the web page and the device screen."
+    },
+    "zh": {
+      "name": "你好",
+      "description": "在网页和设备屏幕上计数。"
+    },
+    "zh-TW": {
+      "name": "你好",
+      "description": "在網頁和裝置螢幕上計數。"
+    }
+  },
+  "version": "@VERSION@",
+  "api_version": 2,
+  "architecture": "@ARCH@",
+  "kind": "service",
+  "author": "OneKVM contributors",
+  "homepage": "https://github.com/onekvm/onekvm-extension-devkit",
+  "permissions": [],
+  "capabilities": [],
+  "default_enabled": false,
+  "icon": {
+    "source": "lucide",
+    "name": "puzzle"
+  },
+  "page": {
+    "title": "Hello",
+    "renderer": "vue",
+    "entrypoint": "web/page.js",
+    "icon": {
+      "source": "lucide",
+      "name": "puzzle"
+    }
+  },
+  "methods": [
+    {
+      "name": "status",
+      "command": [
+        "bin/example-hello",
+        "status"
+      ]
+    },
+    {
+      "name": "increment",
+      "command": [
+        "bin/example-hello",
+        "increment"
+      ],
+      "writes_userdata": true
+    },
+    {
+      "name": "reset",
+      "command": [
+        "bin/example-hello",
+        "reset"
+      ],
+      "writes_userdata": true
+    }
+  ],
+  "settings_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "step"
+    ],
+    "properties": {
+      "step": {
+        "type": "integer",
+        "title": "Step",
+        "default": 1,
+        "minimum": 1,
+        "maximum": 10,
+        "i18n": {
+          "default": "Step",
+          "zh": "步长",
+          "zh-TW": "步長"
+        }
+      }
+    }
+  },
+  "secret_fields": [],
+  "resource_limits": {
+    "memory_max": "8M",
+    "cpu_quota": "5%",
+    "tasks_max": 8,
+    "limit_nofile": 32
+  },
+  "contributions": [
+    {
+      "point": "screen-display.app",
+      "id": "main",
+      "version": 1,
+      "data": {
+        "title": "Hello",
+        "i18n": {
+          "zh": "你好",
+          "zh-TW": "你好"
+        },
+        "icon": "icon.bin",
+        "bundle": "screen-app",
+        "controls": [
+          "touch",
+          "rotary"
+        ],
+        "runtime": "pocketjs-vue-vapor",
+        "bridge_version": 2,
+        "required_features": [
+          "rpc",
+          "state-events"
+        ],
+        "permissions": {
+          "rpc": [
+            {
+              "methods": [
+                "status",
+                "increment",
+                "reset"
+              ]
+            }
+          ]
+        },
+        "order": 60
+      }
+    }
+  ]
+}
