@@ -15,8 +15,8 @@ send:
 Clone https://github.com/onekvm/onekvm-extension-devkit.git, then read and follow its docs/en/agent-setup.md to set up a OneKVM extension workspace and create my first extension.
 ```
 
-The agent asks what you want to build and for access to your device, then
-does the rest.
+The agent asks what you want to build and for access to your device, shows
+you its plan, then builds, installs and tests the extension.
 
 > [!WARNING]
 > Development gives your computer root SSH access to the device. When you are
@@ -37,7 +37,10 @@ First add your SSH key to the device, as in
 your signing key on the device (created on first use): `pack` signs each
 package, and `deploy` checks the signature on the device before it installs.
 
-A new extension is a counter; replace it with your feature.
+A new extension is a counter; replace it with your feature. Plan it first:
+the *Plan* section of the
+[`onekvm-extension-create`](skills/onekvm-extension-create/SKILL.md#plan)
+skill lists what to decide.
 
 ### Web page and shell
 

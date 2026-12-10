@@ -13,7 +13,8 @@ when a step names them; they hold the details and the error tables.
 
 Ask the user only two things up front: what to build, and access to the
 device. Find out everything else yourself: look at the device, choose the
-names and the build path, and tell the user what you chose.
+names and the build path, and write them into a plan. Show the plan and let
+the user agree to it before you write code.
 
 Ask what to build as a plain question and let the user type the answer.
 Ask everything else with your question tool (`AskUserQuestion` in Claude
@@ -50,7 +51,12 @@ Never flash images, change partitions or reboot the device.
    says GnuPG is missing, install `gpg` first (step 5). If other agents or
    people on this computer use the same device, lock it for this session first
    ([Share a device](debugging.md#share-a-device)).
-4. **Path.** Choose the smallest path that fits the feature:
+4. **Plan.** Read the *Plan* section of the `onekvm-extension-create`
+   skill and write a short plan: what the user sees, what runs on the device
+   (each method with its arguments and result, services), the device
+   programs it calls (check them with `ssh root@<device IP> 'command -v …'`),
+   settings, permissions with reasons, the build path, the names, and how you
+   will test each feature. Choose the smallest build path that fits:
    - *Light*: a web page with shell commands or shell services and no screen
      App. `onekvm-ext pack` builds one package for every machine; there is
      no `onekvm-distro`, container or long build. Write the page as Vue
@@ -59,7 +65,10 @@ Never flash images, change partitions or reboot the device.
    - *Full*: native programs (C, C++, Rust, Go), a screen App or a runtime
      image. These are built with `onekvm-distro` for the device's machine.
 
-   Switch to the full path later if the feature turns out to need it.
+   Show the plan and ask whether to build it, offering "Build it" and
+   "Change the plan"; the user types the changes with the second answer.
+   Update the plan until the user agrees. Switch to the full path later if
+   the feature turns out to need it, and tell the user.
 5. **Host.** Light: check Python 3.10+, Git, GNU Make, GnuPG and an SSH
    client; with `--vite` also Node.js 20 or 22+ and npm. Full: also clone `https://github.com/onekvm/onekvm-distro.git` next to
    `onekvm-extension-devkit`, check the requirements in
@@ -67,9 +76,9 @@ Never flash images, change partitions or reboot the device.
    OpenSSL, `flock`, Docker or Podman, well over 100 GB free disk), run
    `bash tools/setup_env.sh --machine <machine>` in `onekvm-distro` and check
    `make config show`.
-6. **Create.** Pick an ID and English, Simplified Chinese and Traditional
-   Chinese names from the feature, then follow the `onekvm-extension-create`
-   skill:
+6. **Create.** Use the ID and the English, Simplified Chinese and
+   Traditional Chinese names from the plan, then follow the
+   `onekvm-extension-create` skill:
 
    ```sh
    onekvm-extension-devkit/tools/onekvm-ext new onekvm-extension-<id> \
@@ -87,17 +96,19 @@ Never flash images, change partitions or reboot the device.
    start a second build to get around the lock. Then follow the
    `onekvm-extension-debug` skill: `onekvm-ext deploy` (it checks the
    signature on the device), `status`, `invoke` and `logs`.
-8. **Feature.** Replace the generated counter with what the user asked for,
-   using `onekvm-extension-create` and, for the screen App,
-   `onekvm-extension-screen`. Repeat check, build and deploy until it works.
+8. **Feature.** Replace the generated counter with the plan, using
+   `onekvm-extension-create` and, for the screen App,
+   `onekvm-extension-screen`. Repeat check, build and deploy until every
+   test in the plan passes.
 9. **Limits.** The generated `resource_limits` are generous development
    limits. Run `onekvm-ext usage root@<device IP> <id> --for 120` and use
    every part of the extension while it runs, set the suggested limits,
    deploy and measure again (see `onekvm-extension-debug`). Tell the user the
    limits you chose.
-10. **Hand over.** Tell the user the names you chose, where to open the
-   extension (under **Plugins** in the web UI, and in the App list on the
-   device screen), and the build and deploy commands for their next change.
+10. **Hand over.** Tell the user the names you chose, what differs from the
+    plan and why, which tests passed, where to open the extension (under
+    **Plugins** in the web UI, and in the App list on the device screen), and
+    the build and deploy commands for their next change.
 11. **Security warning.** End with a clearly marked warning: this computer
     can log in to the device as root over SSH. When the user is done, they
     should first run `onekvm-extension-devkit/tools/onekvm-ext untrust

@@ -12,7 +12,7 @@
 克隆 https://github.com/onekvm/onekvm-extension-devkit.git，阅读并按其中的 docs/en/agent-setup.md 帮我搭建 OneKVM 插件开发环境，并创建第一个插件。
 ```
 
-代理只问你要做什么、要设备的访问权限，其余由它完成。
+代理只问你要做什么、要设备的访问权限，给你看实现计划，然后构建、安装并测试插件。
 
 > [!WARNING]
 > 开发期间，你的电脑可以用 root 身份通过 SSH 登录设备。完成后，请先运行
@@ -30,7 +30,8 @@
 先把 SSH 公钥添加到设备，见[实机调试](docs/zh/debugging.md#准备设备)。然后用 `trust` 把你的签名公钥登记到设备（密钥在首次使用时创建）：
 `pack` 为每个软件包签名，`deploy` 先在设备上验签再安装。
 
-新建的插件是一个计数器，把它改成你要的功能即可。
+新建的插件是一个计数器，把它改成你要的功能即可。动手前先做计划：
+[`onekvm-extension-create`](skills/onekvm-extension-create/SKILL.md#plan) 技能的 *Plan* 一节列出了要决定的事项。
 
 ### Web 页面和 Shell
 

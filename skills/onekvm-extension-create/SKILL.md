@@ -8,9 +8,29 @@ description: Create a OneKVM extension (plugin) or change its manifest, command 
 Paths are relative to the devkit root: the `onekvm-extension-devkit`
 checkout that contains `tools/onekvm-ext` (two levels above this file).
 
+## Plan
+
+Before writing code for a new extension or a new feature, write a short plan
+that the user can read in a minute, show it and agree on it. Decide:
+
+| Item | Decide | Reference |
+| --- | --- | --- |
+| What the user sees | Web page (plain `web/page.js`, or `--vite` for several views), settings form only (`layout` page), toolbar or toolbox entries, screen App (only on devices with a screen) | `docs/en/manifest.md#web-ui-and-routes`, `docs/en/screen.md` |
+| What runs on the device | Short actions: command methods, each with its arguments, JSON result and time (at most 30 s). Long-running or periodic work: a service or controller. Video and audio for other clients: `kind: protocol` | `docs/en/runtime.md#select-a-runtime-model` |
+| Device programs | The programs the methods call, checked on the device: `ssh <dest> 'command -v nc ip ping'`. Devices have BusyBox versions with fewer options | |
+| Settings and data | Setting fields with defaults and ranges; passwords and tokens as secrets; what is kept in `$ONEKVM_EXTENSION_DATA` | `docs/en/manifest.md#settings` |
+| Permissions and capabilities | The smallest set, with the reason for each | `docs/en/manifest.md#permissions-and-capabilities` |
+| Build path | `pack` for a web page with shell; `onekvm-distro` for native code, a screen App or a runtime image | `docs/en/environment.md` |
+| Tests | For each feature: the `invoke` call and the result to expect, what to check on the page and the screen, and failure cases such as bad input or an unreachable host | `onekvm-extension-debug` |
+| Limits | The development limits from `new`; measure with `onekvm-ext usage` once it works | `docs/en/debugging.md#set-resource-limits` |
+
+If the device cannot do part of the feature (a missing program, a permission
+extensions cannot have), say so in the plan and offer what is possible. Tell
+the user when the plan changes during the work.
+
 ## New extension
 
-1. Pick the smallest runtime model that fits: command methods, static page,
+1. Pick the runtime model from the plan: command methods, static page,
    service, controller or protocol. The table is in `docs/en/runtime.md`.
 2. Create the repository as a sibling of `onekvm-distro`:
 
