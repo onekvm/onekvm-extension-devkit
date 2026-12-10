@@ -50,7 +50,9 @@ class SessionLockTests(unittest.TestCase):
         env = dict(self.env)
         if session:
             env["ONEKVM_EXT_SESSION"] = session
-        return subprocess.run([TOOL, *arguments], env=env, capture_output=True, text=True, timeout=60, check=False)
+        # The stand-in ssh reads stdin to its end, as ssh does: never hand it the test runner's stdin.
+        return subprocess.run([TOOL, *arguments], env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                              timeout=60, check=False)
 
     def lock(self, *arguments):
         result = self.run_tool("lock", *arguments)
@@ -125,7 +127,8 @@ class SessionLockTests(unittest.TestCase):
             self.assertEqual(busy.returncode, 75)
             self.assertIn("in use by another onekvm-ext command", busy.stderr)
             waiting = subprocess.Popen([TOOL, "lock", "root@192.0.2.10", "--wait", "20"], env=self.env,
-                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                                       stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                       text=True)
             time.sleep(1.5)
             self.assertIsNone(waiting.poll())
         stdout, stderr = waiting.communicate(timeout=60)
