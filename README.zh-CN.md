@@ -141,12 +141,14 @@ $T invoke root@<device IP> counter increment
 在插件仓库中把技能链接到代理的技能目录：
 
 ```sh
-mkdir -p .claude/skills
-ln -s "$(realpath ../onekvm-extension-devkit)"/skills/onekvm-extension-* .claude/skills/
-echo '/.claude/skills/onekvm-extension-*' >> .git/info/exclude
+for dir in .claude/skills .agents/skills; do
+  mkdir -p "$dir"
+  ln -s "$(realpath ../onekvm-extension-devkit)"/skills/onekvm-extension-* "$dir"/
+  echo "/$dir/onekvm-extension-*" >> .git/info/exclude
+done
 ```
 
-Codex 和多数其他代理使用 `.agents/skills/`。最后一行让这些链接不进入 Git。链接指向开发工具包仓库，请保留它。
+Claude Code 读取 `.claude/skills/`，Codex 和多数其他代理读取 `.agents/skills/`。写入 exclude 的几行让这些链接不进入 Git。链接指向开发工具包仓库，请保留它。
 
 ## 仓库结构
 

@@ -17,7 +17,8 @@ names and the build path, and tell the user what you chose.
 
 Ask what to build as a plain question and let the user type the answer.
 Ask everything else with your question tool (`AskUserQuestion` in Claude
-Code, or your agent's equivalent) and offer answers to pick from. Ask again
+Code, or your agent's equivalent) and offer answers to pick from; if your
+question tool takes no options, list them in the question text. Ask again
 only when you cannot go on without the user: host software is missing, you
 need `sudo`, or the feature is unclear.
 
@@ -75,9 +76,8 @@ Never flash images, change partitions or reboot the device.
      --name "<Name>" --name-zh <简体> --name-zh-tw <繁體> [--vite] [--screen-app] [--backend c]
    ```
 
-   Link the devkit skills into the new repository for the agent the user
-   works with (`.claude/skills/` for Claude Code, `.agents/skills/` for
-   Codex and most others) and exclude the links from Git, as in the README
+   Link the devkit skills into both `.claude/skills/` and `.agents/skills/`
+   of the new repository and exclude the links from Git, as in the README
    section *Agent skills*. Commit, then run `onekvm-ext check` on it;
    on the full path also `onekvm-ext register`.
 7. **Build and install** the generated extension unchanged. Light:

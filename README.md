@@ -157,13 +157,15 @@ To use them, link them into your agent's skill directory. From your extension
 repository:
 
 ```sh
-mkdir -p .claude/skills
-ln -s "$(realpath ../onekvm-extension-devkit)"/skills/onekvm-extension-* .claude/skills/
-echo '/.claude/skills/onekvm-extension-*' >> .git/info/exclude
+for dir in .claude/skills .agents/skills; do
+  mkdir -p "$dir"
+  ln -s "$(realpath ../onekvm-extension-devkit)"/skills/onekvm-extension-* "$dir"/
+  echo "/$dir/onekvm-extension-*" >> .git/info/exclude
+done
 ```
 
-Use `.agents/skills/` for Codex and most other agents. The last line keeps
-the links out of Git. Keep the devkit checkout in place; the links point to
+Claude Code reads `.claude/skills/`; Codex and most other agents read
+`.agents/skills/`. The exclude lines keep the links out of Git. Keep the devkit checkout in place; the links point to
 it.
 
 ## Repository layout
