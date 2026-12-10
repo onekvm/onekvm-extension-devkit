@@ -11,12 +11,15 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import fcntl
 import tempfile
 import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 TOOL = ROOT / "tools/onekvm-ext"
+# Devices run the scripts with BusyBox sh.
+SHELL = ["busybox", "sh"] if shutil.which("busybox") else ["sh"]
 
 
 def load_tool():
@@ -27,7 +30,7 @@ def load_tool():
     return module
 
 
-@unittest.skipIf(shutil.which("gpg") is None, "needs GnuPG")
+@unittest.skipIf(shutil.which("gpg") is None or shutil.which("flock") is None, "needs GnuPG and flock")
 class SigningTests(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory(prefix="onekvm-ext-sign-")
@@ -36,6 +39,7 @@ class SigningTests(unittest.TestCase):
         self.tool = load_tool()
         self.device = self.directory / "device"
         self.marker = self.directory / "allow-unsigned"
+        self.lock = str(self.directory / "devkit.lock")
         self.calls = self.directory / "calls"
         bin_dir = self.directory / "bin"
         bin_dir.mkdir()
@@ -55,18 +59,23 @@ class SigningTests(unittest.TestCase):
                         capture_output=True, check=False)
 
     def device_run(self, script, data):
-        return subprocess.run(["sh", "-c", script], input=data, env=self.env, capture_output=True, check=False)
+        return subprocess.run([*SHELL, "-c", script], input=data, env=self.env, capture_output=True, check=False)
 
     def trust(self):
         fingerprint = self.tool.signing_key()
-        result = self.device_run(self.tool.keys_script("import", str(self.device)),
+        result = self.device_run(self.tool.keys_script("import", str(self.device), self.lock),
                                  self.tool.gpg("--armor", "--export", fingerprint))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(fingerprint, result.stdout.decode())
         return fingerprint
 
+    def stream(self, path):
+        stream = path.open("rb")
+        self.addCleanup(stream.close)
+        return stream
+
     def deploy(self, package, signature):
-        script = self.tool.deploy_script("notes", True, signature.read_text(), str(self.device), str(self.marker))
+        script = self.tool.deploy_script("notes", True, signature.read_text(), str(self.device), str(self.marker), self.lock)
         return self.device_run(script, package.read_bytes())
 
     def package(self, content=b"package"):
@@ -101,7 +110,7 @@ class SigningTests(unittest.TestCase):
         package, signature = self.package()
         self.assertEqual(self.deploy(package, signature).returncode, self.tool.NO_TRUSTED_KEY)
         fingerprint = self.trust()
-        result = self.device_run(self.tool.keys_script(fingerprint, str(self.device)), b"")
+        result = self.device_run(self.tool.keys_script(fingerprint, str(self.device), self.lock), b"")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("trusts no onekvm-ext signing key", result.stdout.decode())
         self.assertFalse(self.device.exists())
@@ -110,12 +119,12 @@ class SigningTests(unittest.TestCase):
 
     def test_device_reports_unknown_fingerprints_and_empty_keyrings(self):
         self.trust()
-        result = self.device_run(self.tool.keys_script("0" * 40, str(self.device)), b"")
+        result = self.device_run(self.tool.keys_script("0" * 40, str(self.device), self.lock), b"")
         self.assertEqual(result.returncode, 3)
         self.assertIn("is not registered", result.stderr.decode())
         (self.device / "trusted.kbx").write_bytes(b"")
-        self.assertEqual(self.device_run(self.tool.keys_script("import", str(self.device)), b"not a key").returncode, 2)
-        result = self.device_run(self.tool.keys_script("list", str(self.device)), b"")
+        self.assertEqual(self.device_run(self.tool.keys_script("import", str(self.device), self.lock), b"not a key").returncode, 2)
+        result = self.device_run(self.tool.keys_script("list", str(self.device), self.lock), b"")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("trusts no onekvm-ext signing key", result.stdout.decode())
 
@@ -125,7 +134,7 @@ class SigningTests(unittest.TestCase):
         package, signature = self.package()
         fake = Path(self.env["PATH"].split(":")[0]) / "onekvm-extension"
         fake.write_text('#!/bin/sh\ntouch "$CALLS.started"; sleep 2\n')
-        script = self.tool.deploy_script("notes", True, signature.read_text(), str(self.device), str(self.marker))
+        script = self.tool.deploy_script("notes", True, signature.read_text(), str(self.device), str(self.marker), self.lock)
         process = subprocess.Popen(["busybox", "sh", "-c", script], stdin=subprocess.PIPE, env=self.env,
                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         process.stdin.write(package.read_bytes())
@@ -140,6 +149,36 @@ class SigningTests(unittest.TestCase):
         process.wait(timeout=10)
         self.assertFalse(self.marker.exists())
         self.assertEqual([path.name for path in self.device.iterdir()], ["trusted.kbx"])
+
+    def test_device_runs_one_command_at_a_time(self):
+        self.trust()
+        package, signature = self.package()
+        # The stand-in installer records whether the marker allowed its upload.
+        fake = Path(self.env["PATH"].split(":")[0]) / "onekvm-extension"
+        fake.write_text('#!/bin/sh\n[ "$1" = install-local ] || exit 0\n'
+                        'if [ -e "$MARKER" ]; then echo allowed; else echo refused; fi >>"$CALLS"\nsleep 1\n')
+        script = self.tool.deploy_script("notes", True, signature.read_text(), str(self.device), str(self.marker),
+                                         self.lock)
+        with open(self.lock, "a") as held:
+            fcntl.flock(held, fcntl.LOCK_EX)
+            first = subprocess.Popen([*SHELL, "-c", script], stdin=self.stream(package), env=self.env,
+                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            time.sleep(0.5)
+            self.assertIsNone(first.poll())
+            self.assertFalse(self.calls.exists())
+        second = subprocess.Popen([*SHELL, "-c", script], stdin=self.stream(package), env=self.env,
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        outputs = [process.communicate(timeout=30) for process in (first, second)]
+        self.assertEqual([process.returncode for process in (first, second)], [0, 0], outputs)
+        self.assertIn(b"Waiting for another onekvm-ext", outputs[0][1])
+        self.assertEqual(self.calls.read_text().splitlines(), ["allowed", "allowed"])
+        self.assertFalse(self.marker.exists())
+        result = self.device_run(self.tool.keys_script("all", str(self.device), self.lock), b"")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(self.device.exists())
+        result = self.device_run(self.tool.keys_script("0" * 40, str(self.device), self.lock), b"")
+        self.assertEqual(result.returncode, 3)
+        self.assertIn("is not registered", result.stderr.decode())
 
     def test_device_with_an_empty_keyring_trusts_no_key(self):
         fingerprint = self.trust()

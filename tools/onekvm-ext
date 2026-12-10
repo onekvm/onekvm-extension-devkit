@@ -312,7 +312,7 @@ def build_readme(options: argparse.Namespace, repository: str) -> str:
         build_intro = (
             "\nThis extension has no compiled code, so one package installs on every OneKVM\n"
             "machine. Build it without the OneKVM build environment"
-            + (" (building the page needs\nNode.js 20 or newer and npm)" if options.vite else "") + ":\n\n"
+            + (" (building the page needs\nNode.js 20 or 22+ and npm)" if options.vite else "") + ":\n\n"
             "```sh\n../onekvm-extension-devkit/tools/onekvm-ext pack .\n```\n\n"
             "The command prints the path of the IPK in `build/`. Once you add native code\n"
             "or a screen App, build with `onekvm-distro` instead.\n")
@@ -709,7 +709,7 @@ def command_pack(options: argparse.Namespace) -> None:
     if not version:
         fail("set VERSION ?= in the Makefile or pass --version")
     if (directory / "package.json").is_file() and shutil.which("npm") is None:
-        fail("this extension builds its web page with npm; install Node.js 20 or newer")
+        fail("this extension builds its web page with npm; install Node.js 20 or 22+")
     if shutil.which("gpg") is None:
         fail("signing packages needs GnuPG; install gpg")
     prefix = f"data/onekvm/apps/{ident}/{version}"
@@ -794,6 +794,21 @@ UNTRUSTED_SIGNATURE = 94
 CHANGED_PACKAGE = 95
 # sh skips the EXIT trap when a signal kills it: exit instead, so the trap runs.
 SIGNAL_TRAP = "trap 'exit 129' HUP INT TERM PIPE"
+# One deploy, trust or untrust at a time per device: they share the keyring
+# (gpg runs with --lock-never) and the unsigned marker.
+DEVICE_LOCK = "/run/onekvm-devkit.lock"
+NONE_TRUSTED = "echo 'This device trusts no onekvm-ext signing key'"
+
+
+def lock_script(lock: str) -> str:
+    """Shell lines that wait for the device lock; children inherit it until they exit."""
+    path = shlex.quote(lock)
+    return (f"command -v flock >/dev/null 2>&1 || {{ echo 'onekvm-ext needs flock on the device' >&2; exit 1; }}\n"
+            f"exec 9>>{path}\n"
+            "if ! flock -n 9; then\n"
+            "  echo 'Waiting for another onekvm-ext deploy, trust or untrust on this device' >&2\n"
+            "  flock 9\n"
+            "fi")
 
 
 def key_home() -> Path:
@@ -854,19 +869,22 @@ def has_keys_script(home: str, keyring: str) -> str:
             " 2>/dev/null | grep -q '^pub:'")
 
 
-def keys_script(action: str, directory: str = DEVICE_DIR) -> str:
-    """Shell script that imports a key from stdin, deletes one, or lists them."""
+def keys_script(action: str, directory: str = DEVICE_DIR, lock: str = DEVICE_LOCK) -> str:
+    """Shell script that imports a key from stdin, deletes one or all, or lists them."""
     folder = shlex.quote(directory)
     keyring = f"{folder}/trusted.kbx"
-    lines = ["set -e", "umask 077"]
+    lines = ["set -e", "umask 077", lock_script(lock)]
+    if action == "all":
+        return "\n".join(lines + [f"rm -rf {folder}", NONE_TRUSTED]) + "\n"
     if action == "import":
         lines += [f"mkdir -p {folder}", f"chmod 0700 {folder}"]
+    elif action == "list":
+        lines.append(f"[ -s {keyring} ] || {{ {NONE_TRUSTED}; exit 0; }}")
     else:
-        lines.append(f"[ -s {keyring} ] || {{ echo 'This device trusts no onekvm-ext signing key'; exit 0; }}")
+        lines.append(f"[ -s {keyring} ] || {{ echo 'Key {action} is not registered on this device' >&2; exit 3; }}")
     lines += [f"home=$(mktemp -d {folder}/gnupg.XXXXXX)", "trap 'rm -rf \"$home\"' EXIT", SIGNAL_TRAP]
     if action == "list":
-        lines.append(has_keys_script('"$home"', keyring)
-                     + " || { echo 'This device trusts no onekvm-ext signing key'; exit 0; }")
+        lines.append(has_keys_script('"$home"', keyring) + f" || {{ {NONE_TRUSTED}; exit 0; }}")
     if action == "import":
         lines += ['cat >"$home/key.asc"',
                   f'{DEVICE_GPG} --quiet --homedir "$home" --no-default-keyring --keyring {keyring}'
@@ -882,21 +900,21 @@ def keys_script(action: str, directory: str = DEVICE_DIR) -> str:
         lines.append(f"rm -f {keyring}~")  # gpg's backup copy
     if action not in ("import", "list"):
         # Removing the last key removes the directory, as untrust without a fingerprint does.
-        lines.append(has_keys_script('"$home"', keyring)
-                     + f" || {{ rm -rf {folder}; echo 'This device trusts no onekvm-ext signing key'; exit 0; }}")
+        lines.append(has_keys_script('"$home"', keyring) + f" || {{ rm -rf {folder}; {NONE_TRUSTED}; exit 0; }}")
     lines += ["echo 'Keys this device trusts for onekvm-ext deploy:'",
               list_keys_script('"$home"', keyring)]
     return "\n".join(lines) + "\n"
 
 
 def deploy_script(ident: str, enable: bool, signature: str, directory: str = DEVICE_DIR,
-                  marker: str = UNSIGNED_MARKER) -> str:
+                  marker: str = UNSIGNED_MARKER, lock: str = DEVICE_LOCK) -> str:
     """Shell script that installs the package on stdin if a trusted key signed it."""
     folder = shlex.quote(directory)
     keyring = f"{folder}/trusted.kbx"
     flag = "true" if enable else "false"
     return f"""set -e
 umask 077
+{lock_script(lock)}
 [ -s {keyring} ] || exit {NO_TRUSTED_KEY}
 work=$(mktemp -d {folder}/deploy.XXXXXX)
 created=
@@ -951,7 +969,7 @@ def command_trust(options: argparse.Namespace) -> None:
 
 def command_untrust(options: argparse.Namespace) -> None:
     if options.fingerprint is None:
-        run_remote(options, f"rm -rf {shlex.quote(DEVICE_DIR)}; echo 'This device trusts no onekvm-ext signing key'")
+        run_remote(options, keys_script("all"))
         return
     if not re.fullmatch(r"[0-9A-Fa-f]{40}|[0-9A-Fa-f]{64}", options.fingerprint):
         fail("give the full key fingerprint, as onekvm-ext trust --list shows it")
