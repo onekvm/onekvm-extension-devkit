@@ -140,13 +140,13 @@ class SigningTests(unittest.TestCase):
         process.stdin.write(package.read_bytes())
         process.stdin.close()
         started = Path(f"{self.calls}.started")
-        for _ in range(100):
+        for _ in range(600):
             if started.exists():
                 break
             time.sleep(0.05)
         self.assertTrue(self.marker.exists())
         process.terminate()
-        process.wait(timeout=10)
+        process.wait(timeout=60)
         self.assertFalse(self.marker.exists())
         self.assertEqual([path.name for path in self.device.iterdir()], ["trusted.kbx"])
 
@@ -168,7 +168,7 @@ class SigningTests(unittest.TestCase):
             self.assertFalse(self.calls.exists())
         second = subprocess.Popen([*SHELL, "-c", script], stdin=self.stream(package), env=self.env,
                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        outputs = [process.communicate(timeout=30) for process in (first, second)]
+        outputs = [process.communicate(timeout=120) for process in (first, second)]
         self.assertEqual([process.returncode for process in (first, second)], [0, 0], outputs)
         self.assertIn(b"Waiting for another onekvm-ext", outputs[0][1])
         self.assertEqual(self.calls.read_text().splitlines(), ["allowed", "allowed"])

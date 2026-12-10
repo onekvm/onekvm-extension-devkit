@@ -11,19 +11,24 @@ from __future__ import annotations
 import argparse
 import base64
 import datetime
+import fcntl
+import getpass
 import gzip
 import hashlib
 import io
 import json
 import os
 import re
+import secrets
 import shlex
 import shutil
+import socket
 import struct
 import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import zlib
 from pathlib import Path
 
@@ -811,11 +816,15 @@ def lock_script(lock: str) -> str:
             "fi")
 
 
-def key_home() -> Path:
+def ext_home() -> Path:
     if os.environ.get("ONEKVM_EXT_HOME"):
-        return Path(os.environ["ONEKVM_EXT_HOME"]) / "gnupg"
+        return Path(os.environ["ONEKVM_EXT_HOME"])
     data = os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share"
-    return Path(data) / "onekvm-ext/gnupg"
+    return Path(data) / "onekvm-ext"
+
+
+def key_home() -> Path:
+    return ext_home() / "gnupg"
 
 
 def gpg(*arguments: str) -> bytes:
@@ -964,16 +973,215 @@ def command_trust(options: argparse.Namespace) -> None:
     text = key.decode(errors="replace")
     if "-----BEGIN PGP PUBLIC KEY BLOCK-----" not in text or "PRIVATE KEY" in text:
         fail("give an ASCII-armored OpenPGP public key, such as the output of onekvm-ext key")
+    claim_device(options)
     run_remote(options, keys_script("import"), data=key)
 
 
 def command_untrust(options: argparse.Namespace) -> None:
-    if options.fingerprint is None:
-        run_remote(options, keys_script("all"))
-        return
-    if not re.fullmatch(r"[0-9A-Fa-f]{40}|[0-9A-Fa-f]{64}", options.fingerprint):
+    if options.fingerprint is not None and not re.fullmatch(r"[0-9A-Fa-f]{40}|[0-9A-Fa-f]{64}", options.fingerprint):
         fail("give the full key fingerprint, as onekvm-ext trust --list shows it")
-    run_remote(options, keys_script(options.fingerprint.upper()))
+    claim_device(options)
+    run_remote(options, keys_script("all" if options.fingerprint is None else options.fingerprint.upper()))
+
+
+# ---------------------------------------------------------------- session lock
+#
+# Sessions on this computer (people, coding agents) take turns on a device:
+# `lock` starts a small process that holds an flock on
+# <lock directory>/<device>.lock until the session ends or expires, and gives
+# the session a token. deploy, invoke, trust and untrust stop when another
+# session holds the device; without a session they hold the lock while they run.
+
+SESSION_VARIABLE = "ONEKVM_EXT_SESSION"
+DEVICE_BUSY = 75  # EX_TEMPFAIL, as flock -E 75
+MAX_LOCK_SECONDS = 24 * 3600
+_claimed: list = []  # locks held until this process exits
+
+
+def lock_directory() -> Path:
+    return Path(os.environ.get("ONEKVM_EXT_LOCK_DIR") or ext_home() / "locks")
+
+
+def device_key(options: argparse.Namespace) -> str:
+    """Lock name for a device: host name and port as ssh resolves them, so aliases match."""
+    host, port = options.host.rpartition("@")[2], str(options.port or 22)
+    command = ["ssh", "-G", *(["-p", str(options.port)] if options.port else []), options.host]
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        result = None
+    if result is not None and result.returncode == 0:
+        values = dict(line.split(" ", 1) for line in result.stdout.splitlines() if " " in line)
+        host, port = values.get("hostname", host), values.get("port", port)
+    return re.sub(r"[^A-Za-z0-9._-]", "_", f"{host.lower()}_{port}")
+
+
+def open_lock(key: str):
+    directory = lock_directory()
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    return open(directory / f"{key}.lock", "a")
+
+
+def try_lock(stream) -> bool:
+    try:
+        fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return False
+    return True
+
+
+def process_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def read_session(key: str) -> dict | None:
+    try:
+        info = json.loads((lock_directory() / f"{key}.json").read_text())
+    except (OSError, ValueError):
+        return None
+    return info if isinstance(info, dict) else None
+
+
+def session_info(key: str) -> dict | None:
+    """The session holding the device, if its holder process is alive."""
+    info = read_session(key)
+    if info is None or not isinstance(info.get("pid"), int) or not process_alive(info["pid"]):
+        return None
+    return info
+
+
+def write_session(key: str, info: dict) -> None:
+    path = lock_directory() / f"{key}.json"
+    temporary = path.with_name(path.name + ".new")
+    temporary.write_text(json.dumps(info) + "\n")
+    temporary.replace(path)
+
+
+def clock(seconds: float) -> str:
+    return time.strftime("%Y-%m-%d %H:%M", time.localtime(seconds))
+
+
+def busy_message(host: str, info: dict | None) -> str:
+    if info is None:
+        return f"{host} is in use by another onekvm-ext command; try again when it ends"
+    return (f"{host} is locked by {info.get('owner')} until {clock(info.get('expires', 0))}; "
+            f"wait for it with onekvm-ext lock --wait <seconds> {host}")
+
+
+def claim_device(options: argparse.Namespace) -> None:
+    """Stop if another session holds the device; otherwise hold it while this command runs."""
+    key = device_key(options)
+    stream = open_lock(key)
+    if try_lock(stream):
+        _claimed.append(stream)
+        return
+    stream.close()
+    info = session_info(key)
+    if info is not None and os.environ.get(SESSION_VARIABLE) == info.get("token"):
+        return
+    print(f"onekvm-ext: {busy_message(options.host, info)}", file=sys.stderr)
+    sys.exit(DEVICE_BUSY)
+
+
+def duration(value: str) -> int:
+    match = re.fullmatch(r"(\d+)([smh]?)", value.strip())
+    seconds = int(match.group(1)) * {"": 1, "s": 1, "m": 60, "h": 3600}[match.group(2)] if match else 0
+    if not 0 < seconds <= MAX_LOCK_SECONDS:
+        raise argparse.ArgumentTypeError("give a time such as 90s, 30m or 2h, at most 24h")
+    return seconds
+
+
+def command_lock(options: argparse.Namespace) -> None:
+    key = device_key(options)
+    info = session_info(key)
+    if options.status:
+        if info is not None:
+            print(f"{options.host} is locked by {info.get('owner')} until {clock(info.get('expires', 0))}")
+        else:
+            with open_lock(key) as stream:
+                print(f"{options.host} is not locked" if try_lock(stream) else busy_message(options.host, None))
+        return
+    token = os.environ.get(SESSION_VARIABLE)
+    if info is not None and token == info.get("token"):
+        info["expires"] = time.time() + options.hold
+        write_session(key, info)
+        print(f"Locked {options.host} until {clock(info['expires'])}", file=sys.stderr)
+        print(f"export {SESSION_VARIABLE}={token}")
+        return
+    stream = open_lock(key)
+    deadline = time.monotonic() + options.wait
+    waiting = False
+    while not try_lock(stream):
+        if time.monotonic() >= deadline:
+            print(f"onekvm-ext: {busy_message(options.host, session_info(key))}", file=sys.stderr)
+            sys.exit(DEVICE_BUSY)
+        if not waiting:
+            print(f"Waiting: {busy_message(options.host, session_info(key))}", file=sys.stderr)
+            waiting = True
+        time.sleep(1)
+    token = secrets.token_hex(12)
+    owner = options.owner or f"{getpass.getuser()}@{socket.gethostname()} in {os.getcwd()}"
+    info = {"token": token, "host": options.host, "owner": owner, "pid": None,
+            "started": time.time(), "expires": time.time() + options.hold}
+    (lock_directory() / f"{key}.release").unlink(missing_ok=True)
+    write_session(key, info)
+    # The holder inherits the locked file and keeps it until the session ends.
+    holder = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "_hold", key, token],
+                              pass_fds=(stream.fileno(),), start_new_session=True,
+                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    info["pid"] = holder.pid
+    write_session(key, info)
+    stream.close()
+    print(f"Locked {options.host} until {clock(info['expires'])}. Give later commands the session:\n"
+          f"  {SESSION_VARIABLE}={token} onekvm-ext ...\nEnd it with onekvm-ext unlock {options.host}.",
+          file=sys.stderr)
+    print(f"export {SESSION_VARIABLE}={token}")
+
+
+def hold_session(key: str, token: str) -> None:
+    """Runs detached with the locked file open; exits when the session ends."""
+    release = lock_directory() / f"{key}.release"
+    while True:
+        info = read_session(key)
+        if info is None or info.get("token") != token:
+            return
+        if time.time() >= info.get("expires", 0):
+            break
+        try:
+            if release.read_text().strip() == token:
+                break
+        except OSError:
+            pass
+        time.sleep(1)
+    (lock_directory() / f"{key}.json").unlink(missing_ok=True)
+    release.unlink(missing_ok=True)
+
+
+def command_unlock(options: argparse.Namespace) -> None:
+    key = device_key(options)
+    info = session_info(key)
+    if info is None:
+        (lock_directory() / f"{key}.json").unlink(missing_ok=True)
+        print(f"{options.host} is not locked", file=sys.stderr)
+        return
+    if os.environ.get(SESSION_VARIABLE) != info.get("token") and not options.force:
+        fail(f"{options.host} is locked by {info.get('owner')}; only that session can unlock it "
+             f"({SESSION_VARIABLE}), or end it with --force")
+    (lock_directory() / f"{key}.release").write_text(f"{info['token']}\n")
+    with open_lock(key) as stream:
+        for _ in range(100):
+            if try_lock(stream):
+                break
+            time.sleep(0.1)
+        else:
+            fail(f"the session holding {options.host} did not end")
+    print(f"Unlocked {options.host}", file=sys.stderr)
 
 
 # ---------------------------------------------------------------- device
@@ -1061,6 +1269,7 @@ def command_deploy(options: argparse.Namespace) -> None:
         if not text.startswith("-----BEGIN PGP SIGNATURE-----"):
             fail(f"{signature} is not an ASCII-armored signature")
         remote = deploy_script(ident, options.enable, text)
+    claim_device(options)
     print(f"Installing {name} {version} on {options.host}")
     with package.open("rb") as stream:
         code = run_remote(options, remote, stdin=stream, check=False)
@@ -1088,6 +1297,7 @@ def command_invoke(options: argparse.Namespace) -> None:
         json.loads(options.request)
     except json.JSONDecodeError as error:
         fail(f"the request is not JSON: {error}")
+    claim_device(options)
     remote = f"onekvm-extension invoke {shlex.quote(options.id)} {shlex.quote(options.method)}"
     result = subprocess.run(ssh_command(options, remote), input=options.request.encode())
     sys.exit(result.returncode)
@@ -1153,6 +1363,9 @@ def add_device_arguments(parser: argparse.ArgumentParser) -> None:
 
 
 def main() -> None:
+    if sys.argv[1:2] == ["_hold"] and len(sys.argv) == 4:
+        hold_session(sys.argv[2], sys.argv[3])
+        return
     parser = argparse.ArgumentParser(prog="onekvm-ext", description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
 
@@ -1212,6 +1425,22 @@ def main() -> None:
     add_device_arguments(untrust)
     untrust.add_argument("fingerprint", nargs="?", help="key to remove (default: all)")
     untrust.set_defaults(handler=command_untrust)
+
+    lock = commands.add_parser("lock", help="keep other sessions on this computer from changing a device until you unlock it")
+    add_device_arguments(lock)
+    lock.add_argument("--for", dest="hold", type=duration, default="2h", metavar="TIME",
+                      help="how long to keep the lock, such as 30m or 2h (default: 2h, at most 24h); "
+                           "lock again in the session to extend it")
+    lock.add_argument("--wait", type=int, default=0, metavar="SECONDS",
+                      help="wait this long for another session to end (default: 0)")
+    lock.add_argument("--owner", help="name shown to other sessions (default: user@computer in the current directory)")
+    lock.add_argument("--status", action="store_true", help="only show who holds the device")
+    lock.set_defaults(handler=command_lock)
+
+    unlock = commands.add_parser("unlock", help="end your lock on a device")
+    add_device_arguments(unlock)
+    unlock.add_argument("--force", action="store_true", help="also end another session's lock")
+    unlock.set_defaults(handler=command_unlock)
 
     deploy = commands.add_parser("deploy", help="check the signature of an IPK or IPKS on a device, then install it")
     add_device_arguments(deploy)
