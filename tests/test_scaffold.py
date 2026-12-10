@@ -284,6 +284,8 @@ class ScaffoldTests(unittest.TestCase):
         target = self.new("onekvm-extension-notes", "--name", "Notes")
         result = self.pack(target, "--release")
         self.assertEqual(result.returncode, 0, result.stderr)
+        # New extensions start with generous limits; a release is reminded to measure them.
+        self.assertIn("resource_limits are still the development defaults", result.stderr)
         ipk = Path(result.stdout.strip())
         self.assertEqual(ipk.name, "onekvm-extension-notes_0.1.0-r0_all.ipk")
         tool = load_tool()

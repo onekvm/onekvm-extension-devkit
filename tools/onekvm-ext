@@ -145,7 +145,7 @@ def build_manifest(options: argparse.Namespace) -> dict:
             },
         },
         "secret_fields": [],
-        "resource_limits": {"memory_max": "8M", "cpu_quota": "25%", "tasks_max": 8, "limit_nofile": 32},
+        "resource_limits": dict(DEVELOPMENT_LIMITS),
     })
     if options.screen_app:
         manifest["contributions"] = [{
@@ -758,6 +758,9 @@ def command_pack(options: argparse.Namespace) -> None:
             fail("the installed manifest id or version does not match manifest.json.in")
         if options.release:
             package_version = f"{version}-r0"
+            if manifest.get("resource_limits") == DEVELOPMENT_LIMITS:
+                print("warning: resource_limits are still the development defaults; measure the extension "
+                      "with onekvm-ext usage and set them before you publish", file=sys.stderr)
         else:
             # UTC time down to milliseconds, so two packs in one second still differ.
             stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d%H%M%S%f")[:-3]
@@ -1331,6 +1334,200 @@ def command_logs(options: argparse.Namespace) -> None:
     run_remote(options, remote, tty=options.follow, check=not options.follow)
 
 
+EXTENSION_SLICE = "/sys/fs/cgroup/system.slice/system-onekvm.slice/system-onekvm-extensions.slice"
+# Generous limits for new extensions while they are developed; measure with usage before a release.
+DEVELOPMENT_LIMITS = {"memory_max": "32M", "cpu_quota": "100%", "tasks_max": 32, "limit_nofile": 64}
+# Below this, methods that run a few programs answer noticeably slower.
+MINIMUM_CPU_QUOTA = 25
+
+
+def extension_units(ident: str) -> list[str]:
+    """Units that run an extension's code: the main process, and the helper for methods, controller and services."""
+    return [f"onekvm-extension-{ident}.service", f"onekvm-extension-{ident}@helper.service"]
+
+
+def usage_script(ident: str, seconds: int, slice_path: str = EXTENSION_SLICE) -> str:
+    """Shell script that prints each unit's cgroup counters once a second."""
+    units = " ".join(shlex.quote(unit) for unit in extension_units(ident))
+    return f"""set -u
+value() {{ sed -n "s/^$1 //p" "$2" 2>/dev/null; }}
+slice={shlex.quote(slice_path)}
+i=0
+while :; do
+  read up rest </proc/uptime
+  echo "t $up"
+  for unit in {units}; do
+    d=$slice/$unit
+    [ -r "$d/cpu.stat" ] || continue
+    files=0
+    for pid in $(cat "$d/cgroup.procs" "$d"/*/cgroup.procs "$d"/*/*/cgroup.procs 2>/dev/null); do
+      n=$(ls /proc/$pid/fd 2>/dev/null | wc -l)
+      [ "$n" -gt "$files" ] && files=$n
+    done
+    echo "u $unit usage=$(value usage_usec "$d/cpu.stat") throttled=$(value throttled_usec "$d/cpu.stat")" \\
+      "memory=$(cat "$d/memory.peak" 2>/dev/null) tasks=$(cat "$d/pids.peak" 2>/dev/null) files=$files" \\
+      "oom=$(value oom_kill "$d/memory.events") forks=$(value max "$d/pids.events")" \\
+      "memory_max=$(cat "$d/memory.max" 2>/dev/null) tasks_max=$(cat "$d/pids.max" 2>/dev/null)"
+  done
+  i=$((i + 1))
+  [ "$i" -gt {int(seconds)} ] && break
+  sleep 1
+done
+"""
+
+
+def number(value: str | None) -> int | None:
+    return int(value) if value is not None and value.isdigit() else None
+
+
+class UnitUsage:
+    def __init__(self) -> None:
+        self.last: tuple[float, int, int] | None = None
+        self.peak = 0  # most CPU microseconds in one second
+        self.busy = 0  # CPU microseconds while measuring
+        self.throttled = 0  # microseconds
+        self.seconds = 0.0
+        self.counters: dict[str, str] = {}
+
+    def add(self, now: float, counters: dict[str, str]) -> None:
+        self.counters = counters
+        usage, throttled = number(counters.get("usage")), number(counters.get("throttled"))
+        if usage is None or throttled is None:
+            return
+        if self.last is not None:
+            elapsed = now - self.last[0]
+            used, slowed = usage - self.last[1], throttled - self.last[2]
+            if elapsed > 0 and used >= 0 and slowed >= 0:  # a restart resets the counters
+                self.peak = max(self.peak, round(used / elapsed))
+                self.busy += used
+                self.throttled += slowed
+                self.seconds += elapsed
+        self.last = (now, usage, throttled)
+
+    def get(self, name: str) -> int | None:
+        return number(self.counters.get(name))
+
+
+def parse_usage(lines) -> dict[str, UnitUsage]:
+    """Read the output of usage_script: each unit's counters."""
+    units: dict[str, UnitUsage] = {}
+    now = 0.0
+    for line in lines:
+        kind, _, rest = line.rstrip("\n").partition(" ")
+        if kind == "t":
+            try:
+                now = float(rest)
+            except ValueError:
+                continue
+        elif kind == "u":
+            name, *fields = rest.split()
+            counters = dict(field.partition("=")[::2] for field in fields)
+            units.setdefault(name, UnitUsage()).add(now, counters)
+    return units
+
+
+def round_up(value: float, step: int) -> int:
+    return int(-(-value // step) * step)
+
+
+def size_text(size: int | None) -> str:
+    if size is None:
+        return "-"
+    return f"{size / 1048576:.1f}M" if size < 1 << 30 else f"{size / (1 << 30):.1f}G"
+
+
+def suggest_limits(units: dict[str, UnitUsage]) -> dict:
+    """Limits with headroom over what the extension used: CPU x1.5, memory x1.5, tasks and files x2."""
+    def most(name: str) -> int:
+        return max((unit.get(name) or 0 for unit in units.values()), default=0)
+
+    peak = max((unit.peak for unit in units.values()), default=0) / 1e4  # percent of one CPU
+    return {
+        "memory_max": f"{max(8, round_up(most('memory') * 1.5 / 1048576, 1))}M",
+        "cpu_quota": f"{min(999, max(MINIMUM_CPU_QUOTA, round_up(peak * 1.5, 5)))}%",
+        "tasks_max": max(8, most("tasks") * 2),
+        "limit_nofile": max(16, most("files") * 2),
+    }
+
+
+def times(count: int) -> str:
+    return "once" if count == 1 else f"{count} times"
+
+
+def usage_report(ident: str, units: dict[str, UnitUsage]) -> str:
+    rows = [("Unit", "CPU peak", "CPU avg", "Throttled", "Memory peak", "Tasks peak", "Open files")]
+    notes = []
+    for name, unit in units.items():
+        average = unit.busy / unit.seconds / 1e4 if unit.seconds else 0.0
+        rows.append((name, f"{unit.peak / 1e4:.0f}%", f"{average:.0f}%", f"{unit.throttled / 1e6:.1f} s",
+                     size_text(unit.get("memory")), str(unit.get("tasks") or "-"), str(unit.get("files") or "-")))
+        tasks, tasks_max = unit.get("tasks"), unit.get("tasks_max")
+        if unit.get("forks") or (tasks and tasks_max and tasks >= tasks_max):
+            failed = unit.get("forks") or 0
+            notes.append(f"{name} reached tasks_max ({tasks_max})"
+                         + (f"; starting a program failed {times(failed)}." if failed else "."))
+        if unit.get("oom"):
+            notes.append(f"{name} was killed {times(unit.get('oom'))} for using more than memory_max.")
+        memory, memory_max = unit.get("memory"), unit.get("memory_max")
+        if memory and memory_max and memory >= memory_max * 0.9:
+            notes.append(f"{name} used {size_text(memory)} of its {size_text(memory_max)} memory_max.")
+    widths = [max(len(row[column]) for row in rows) for column in range(len(rows[0]))]
+    lines = ["  ".join(cell.ljust(width) for cell, width in zip(row, widths)).rstrip() for row in rows]
+    lines += [""] + notes
+    if not any(unit.busy for unit in units.values()):
+        lines.append(f"{ident} used no CPU time: use every part of it while usage runs, then measure again.")
+    slowed = sum(unit.throttled for unit in units.values())
+    if slowed:
+        lines.append(f"cpu_quota held {ident} back for {slowed / 1e6:.1f} s in total, so it would use more "
+                     "CPU without that limit.")
+    if notes:
+        lines.append("Limits hide how much the extension would use: raise them, deploy and measure again.")
+    limits = suggest_limits(units)
+    lines.append("Suggested limits (CPU peak x1.5 but at least "
+                 f"{MINIMUM_CPU_QUOTA}%, memory peak x1.5, tasks and open files x2):")
+    lines.append(f'  "resource_limits": {json.dumps(limits)}')
+    burst = max((unit.peak for unit in units.values()), default=0)
+    quota = int(limits["cpu_quota"].rstrip("%"))
+    if burst and quota < 100:
+        lines.append(f"The busiest second needed {burst / 1000:.0f} ms of CPU; at {quota}% that work takes "
+                     f"about {burst / 10 / quota:.0f} ms. Raise cpu_quota if that is too slow.")
+    lines.append("CPU counts whole seconds; memory and task peaks count from when each unit started.")
+    return "\n".join(lines)
+
+
+def command_usage(options: argparse.Namespace) -> None:
+    if not ID_PATTERN.fullmatch(options.id):
+        fail(f"invalid extension id {options.id!r}")
+    print(f"Measuring {options.id} on {options.host} for {options.seconds} s. Use every part of the extension "
+          "now: its page, each method and its services. Ctrl-C ends early.", file=sys.stderr)
+    process = subprocess.Popen(ssh_command(options, usage_script(options.id, options.seconds)),
+                               stdout=subprocess.PIPE, text=True)
+    lines = []
+    try:
+        for line in process.stdout:
+            lines.append(line)
+    except KeyboardInterrupt:
+        process.terminate()
+    finally:
+        process.wait()
+    if not lines:
+        sys.exit(process.returncode or 1)
+    units = parse_usage(lines)
+    if not units:
+        fail(f"{options.id} has no running units on {options.host}: deploy and enable it first")
+    print(usage_report(options.id, units))
+
+
+def measure_seconds(value: str) -> int:
+    try:
+        seconds = int(value)
+    except ValueError:
+        seconds = 0
+    if not 5 <= seconds <= 3600:
+        raise argparse.ArgumentTypeError("must be 5 to 3600 seconds")
+    return seconds
+
+
 SCREEN_BUS = "org.onekvm.ScreenDisplay /org/onekvm/ScreenDisplay org.onekvm.ScreenDisplay"
 
 
@@ -1477,6 +1674,13 @@ def main() -> None:
     logs.add_argument("-n", "--lines", type=line_count, default=100, help="number of lines (default: 100)")
     logs.add_argument("-f", "--follow", action="store_true")
     logs.set_defaults(handler=command_logs)
+
+    usage = commands.add_parser("usage", help="measure the extension's CPU, memory and tasks and suggest resource_limits")
+    add_device_arguments(usage)
+    usage.add_argument("id")
+    usage.add_argument("--for", dest="seconds", type=measure_seconds, default=60, metavar="SECONDS",
+                       help="how long to measure (default: 60)")
+    usage.set_defaults(handler=command_usage)
 
     screen = commands.add_parser("screen", help="show screen App registration and runtime errors")
     add_device_arguments(screen)

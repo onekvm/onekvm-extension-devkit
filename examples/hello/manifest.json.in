@@ -85,10 +85,10 @@
   },
   "secret_fields": [],
   "resource_limits": {
-    "memory_max": "8M",
-    "cpu_quota": "25%",
-    "tasks_max": 8,
-    "limit_nofile": 32
+    "memory_max": "32M",
+    "cpu_quota": "100%",
+    "tasks_max": 32,
+    "limit_nofile": 64
   },
   "contributions": [
     {

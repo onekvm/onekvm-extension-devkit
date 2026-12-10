@@ -57,7 +57,7 @@
   "resource_limits": {
     "memory_max": "8M",
     "cpu_quota": "25%",
-    "tasks_max": 8,
-    "limit_nofile": 32
+    "tasks_max": 16,
+    "limit_nofile": 16
   }
 }
