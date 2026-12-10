@@ -80,7 +80,7 @@
   "memory_budget": "2M",
   "resource_limits": {
     "memory_max": "8M",
-    "cpu_quota": "5%",
+    "cpu_quota": "25%",
     "tasks_max": 8,
     "limit_nofile": 32
   },

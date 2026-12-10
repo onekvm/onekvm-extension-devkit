@@ -145,7 +145,7 @@ def build_manifest(options: argparse.Namespace) -> dict:
             },
         },
         "secret_fields": [],
-        "resource_limits": {"memory_max": "8M", "cpu_quota": "5%", "tasks_max": 8, "limit_nofile": 32},
+        "resource_limits": {"memory_max": "8M", "cpu_quota": "25%", "tasks_max": 8, "limit_nofile": 32},
     })
     if options.screen_app:
         manifest["contributions"] = [{
