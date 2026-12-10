@@ -97,11 +97,13 @@ does. Expect review of permissions, capabilities and network access.
 ## Release checklist
 
 1. `tools/onekvm-ext check <extension directory>` passes.
-2. The pinned build succeeds for every supported architecture without QA
+2. `resource_limits` come from measuring the extension with `onekvm-ext usage`
+   ([Set resource limits](debugging.md#set-resource-limits)).
+3. The pinned build succeeds for every supported architecture without QA
    warnings, or `pack --release` succeeds.
-3. Fresh install, upgrade from the previous version, disable, enable and
+4. Fresh install, upgrade from the previous version, disable, enable and
    removal work on a device; settings and data survive the upgrade.
-4. Every method, the page and the screen App work in English, Simplified
+5. Every method, the page and the screen App work in English, Simplified
    Chinese and Traditional Chinese.
-5. Permissions and capabilities are the minimum the extension needs.
-6. The version is raised and the change log or release notes say what changed.
+6. Permissions and capabilities are the minimum the extension needs.
+7. The version is raised and the change log or release notes say what changed.

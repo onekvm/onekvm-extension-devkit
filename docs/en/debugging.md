@@ -111,6 +111,7 @@ What happens to each part after an install:
 | `tools/onekvm-ext status <dest> <id>` | Installed version, enabled and running state, and details |
 | `tools/onekvm-ext invoke <dest> <id> <method> ['<json>']` | Calls a method like the web page does and prints its JSON result |
 | `tools/onekvm-ext logs <dest> <id> [-n 200] [-f]` | Journal of the extension's units and of the extension host |
+| `tools/onekvm-ext usage <dest> <id> [--for 60]` | CPU, memory, tasks and open files of the extension, and suggested `resource_limits` |
 | `tools/onekvm-ext screen <dest>` | Screen App registration errors, App faults and catalog errors |
 
 A method's stderr is not in `logs`. When the method exits with a non-zero
@@ -160,6 +161,36 @@ limit (the journal shows the OOM kill), runs too slowly under `cpu_quota`
 (`command timed out`), or prints more than one JSON value. A run by hand has
 none of these limits.
 
+## Set resource limits
+
+New extensions start with generous limits so that nothing slows them down
+while you develop them: 32 MiB of memory, one whole CPU (`100%`), 32 tasks
+and 64 open files. When the extension works, measure what it needs and set
+`resource_limits` before you release it:
+
+1. Deploy the extension with the development limits.
+2. Run `tools/onekvm-ext usage root@<device IP> <id> --for 120`. While it
+   runs, use every part of the extension: open its page, call each method and
+   let its services do their usual work.
+3. Copy the suggested `resource_limits` into `manifest.json.in`. If the report
+   says that a limit was reached, raise that limit, deploy and measure again.
+4. Deploy with the new limits and measure again. Check that methods still
+   answer quickly enough; the report estimates how long the busiest second's
+   work takes at the suggested `cpu_quota`.
+
+| Column | Meaning |
+| --- | --- |
+| CPU peak | Most CPU used in one second, as a share of one CPU |
+| CPU avg | Average CPU while measuring |
+| Throttled | Time `cpu_quota` held the extension back |
+| Memory peak, Tasks peak | Highest values since the unit started |
+| Open files | Most files one process had open |
+
+The suggestion adds headroom: CPU peak x1.5 but at least 25% (below that,
+methods that run a few programs answer noticeably slower), memory x1.5 but at
+least 8 MiB, tasks and open files x2. `pack --release` warns while the
+development limits are still in place.
+
 ## Web page
 
 Open the browser developer tools on the extension page. Errors thrown while
@@ -190,7 +221,7 @@ See [Screen](screen.md#debugging) for details.
 | `install-local` rejects an unsigned package | The marker file is missing; use `onekvm-ext deploy`, or create it as root first |
 | Install fails with an architecture error | Build for the device's machine (see [Environment](environment.md#machines)) |
 | Method returns `decode method response` | The program printed nothing, text, or more than one JSON value on stdout; print diagnostics to stderr |
-| Method returns `command timed out` | The method ran past `timeout_seconds` (default 10 s, up to 30), a background process it started still holds stdout or stderr open, or `cpu_quota` is too low (use 25% for shell methods). Move long work to a service |
+| Method returns `command timed out` | The method ran past `timeout_seconds` (default 10 s, up to 30), a background process it started still holds stdout or stderr open, or `cpu_quota` is too low (see [Set resource limits](#set-resource-limits)). Move long work to a service |
 | `method … is unavailable while extension … is disabled` | Enable the extension or set `available_when_disabled` |
 | Page shows an old version | Leave and reopen the page; the host serves the installed version only |
 | App missing from the screen | Check `onekvm-ext screen`; the extension must be enabled |

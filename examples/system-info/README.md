@@ -37,3 +37,7 @@ tools/onekvm-ext invoke root@<device IP> example-system-info overview
 
 Open **Plugins → System Info** in the web UI. Change **Refresh every
 (seconds)** and press Save to change how often the figures update.
+
+The `resource_limits` in the manifest were measured with
+`tools/onekvm-ext usage root@<device IP> example-system-info` while the page
+was open; see [Set resource limits](../../docs/en/debugging.md#set-resource-limits).

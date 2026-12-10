@@ -36,6 +36,7 @@ tools/onekvm-ext deploy <dest> <ipk>                  # check the signature, ins
 tools/onekvm-ext status <dest> <id>                   # version, enabled, health
 tools/onekvm-ext invoke <dest> <id> <method> '<json>' # call like the web page
 tools/onekvm-ext logs <dest> <id> -n 200              # unit and host journal
+tools/onekvm-ext usage <dest> <id> --for 120          # CPU, memory, tasks, files; suggested limits
 tools/onekvm-ext screen <dest>                        # screen App registration and faults
 ```
 
@@ -63,11 +64,12 @@ App needs to be reopened from the App list.
 | `deploy`: key that signed the package is not trusted | Someone else signed it: `trust <dest> <their public key file>`, or delete the `.asc` to sign with the user's key |
 | Install rejected | Architecture matches the device (`pack` packages are `all`); unsigned marker present (use `deploy`) |
 | `decode method response` | Program must print exactly one JSON value on stdout; diagnostics to stderr |
-| `command timed out` | Past `timeout_seconds` (default 10 s, max 30); a background child holding stdout/stderr; `cpu_quota` below ~20% (shell methods: 25%). Long work belongs in a service |
+| `command timed out` | Past `timeout_seconds` (default 10 s, max 30); a background child holding stdout/stderr; `cpu_quota` too low (`usage` shows Throttled). Long work belongs in a service |
 | Method error text | Method stderr is returned only on non-zero exit and is never in `logs`; reproduce by hand to see it |
 | Unavailable while disabled | Enable it or set `available_when_disabled` |
 | Permission or write errors | Only `$ONEKVM_EXTENSION_DATA` is writable; installed files are read-only |
-| Killed process | `resource_limits` too small; look for OOM in `logs` |
+| Killed process | `resource_limits` too small; `usage` reports OOM kills and reached limits |
+| Setting limits before a release | Deploy with the development limits, run `usage <dest> <id> --for 120` while using every feature, copy the suggested `resource_limits`, deploy and measure again |
 | App not on screen | `tools/onekvm-ext screen` errors; extension enabled; icon.bin and bundle installed |
 | `?` glyphs on screen | Add characters to `screen-app/src/glyphs.txt` or source literals |
 

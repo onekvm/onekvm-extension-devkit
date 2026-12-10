@@ -55,6 +55,9 @@ checkout that contains `tools/onekvm-ext` (two levels above this file).
 - Write only below `$ONEKVM_EXTENSION_DATA`; the installed version
   directory is read-only. Read settings from
   `$ONEKVM_EXTENSION_CONFIG/config.json`.
+- The `resource_limits` that `new` writes are for development. When the
+  feature works, measure with `onekvm-ext usage` and set the limits it
+  suggests (see the `onekvm-extension-debug` skill).
 - Declare the fewest permissions and capabilities that work. Never put
   secrets in arguments, stdout or logs.
 - Provide `default`, `zh` and `zh-TW` text in the manifest, settings, page and

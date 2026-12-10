@@ -193,7 +193,7 @@ API v2 打包检查会拒绝未知顶层字段。
 
 ## 资源限制、健康检查与运行时
 
-`resource_limits` 需要 `memory_max`（以 `K`、`M` 或 `G` 结尾的正数）、`cpu_quota`（1%–999%）、`tasks_max`（1–4096）和 `limit_nofile`（1–1,048,576）。宿主为插件启动的每个单元都受这些限制：主进程、服务，以及运行方法和控制器的辅助单元。Shell 方法会启动多个程序，`cpu_quota` 低于约 20% 时，简单的方法也可能要几秒，因此生成的插件使用 25%。使用 `host-unrestricted` 时，内存和 CPU 用空字符串，两项数量用整数零。可选的 `memory_budget` 是准入内存预算，使用 `K`、`M` 或 `G` 后缀，其字节数须在无符号 64 位整数范围内。
+`resource_limits` 需要 `memory_max`（以 `K`、`M` 或 `G` 结尾的正数）、`cpu_quota`（1%–999%）、`tasks_max`（1–4096）和 `limit_nofile`（1–1,048,576）。宿主为插件启动的每个单元都受这些限制：主进程、服务，以及运行方法和控制器的辅助单元。新插件使用开发限制（`32M`、`100%`、32 个任务、64 个文件）；发布前用 `onekvm-ext usage` 测量插件，并设置它建议的限制，见[设置资源限制](debugging.md#设置资源限制)。`cpu_quota` 低于约 20% 时，运行几个程序的方法会明显变慢。使用 `host-unrestricted` 时，内存和 CPU 用空字符串，两项数量用整数零。可选的 `memory_budget` 是准入内存预算，使用 `K`、`M` 或 `G` 后缀，其字节数须在无符号 64 位整数范围内。
 
 `healthcheck` 可选。使用 `{"type":"exec","command":["bin/counter","--health"],"timeout_seconds":5}` 执行就绪检查。命令须打包并可执行，超时为 1–30 秒。退出码为零表示成功。
 

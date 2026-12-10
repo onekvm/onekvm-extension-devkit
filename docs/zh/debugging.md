@@ -93,6 +93,7 @@ onekvm-extension status <id>
 | `tools/onekvm-ext status <dest> <id>` | 已安装版本、启用和运行状态，以及详细信息 |
 | `tools/onekvm-ext invoke <dest> <id> <method> ['<json>']` | 与 Web 页面使用相同方式调用方法，并输出 JSON 结果 |
 | `tools/onekvm-ext logs <dest> <id> [-n 200] [-f]` | 插件各单元和扩展宿主的 journal 日志 |
+| `tools/onekvm-ext usage <dest> <id> [--for 60]` | 插件的 CPU、内存、任务数和打开的文件数，以及建议的 `resource_limits` |
 | `tools/onekvm-ext screen <dest>` | 屏幕 App 注册错误、App 故障和目录错误 |
 
 `logs` 中没有方法的标准错误。方法以非零状态退出时，`invoke` 和 Web 页面收到的错误消息就是这段内容；其他情况下会被丢弃。只有主进程和服务写入 journal。
@@ -133,6 +134,28 @@ printf '{}' | ONEKVM_EXTENSION_DATA=/tmp/ext-data \
 手动运行成功、通过宿主调用却失败时，常见原因有向数据目录之外写入、超过内存限制（journal 会记录 OOM 终止）、
 受 `cpu_quota` 限制运行过慢（`command timed out`），或输出了多个 JSON 值。手动运行不受这些限制。
 
+## 设置资源限制
+
+新插件使用宽松的开发限制，开发期间不会被拖慢：内存 32 MiB、一整个 CPU（`100%`）、32 个任务和 64 个打开的文件。
+插件功能完成后，测量它实际需要的资源，并在发布前设置 `resource_limits`：
+
+1. 安装使用开发限制的插件。
+2. 运行 `tools/onekvm-ext usage root@<device IP> <id> --for 120`。运行期间使用插件的每项功能：
+   打开页面、调用每个方法，并让服务完成平常的工作。
+3. 将建议的 `resource_limits` 复制到 `manifest.json.in`。如果报告指出某项已达到上限，提高该项后重新安装并再测一次。
+4. 用新的限制安装后再测一次，确认方法响应仍然够快。报告会估算最忙的一秒内的工作在建议的 `cpu_quota` 下需要多久。
+
+| 列 | 含义 |
+| --- | --- |
+| CPU peak | 一秒内的最高 CPU 用量，以一个 CPU 为 100% |
+| CPU avg | 测量期间的平均 CPU 用量 |
+| Throttled | `cpu_quota` 限制插件运行的时间 |
+| Memory peak、Tasks peak | 单元启动以来的最高值 |
+| Open files | 单个进程最多打开的文件数 |
+
+建议值留有余量：CPU 峰值乘 1.5，至少 25%（低于此值，运行几个程序的方法会明显变慢）；
+内存乘 1.5，至少 8 MiB；任务数和打开的文件数乘 2。仍使用开发限制时，`pack --release` 会给出警告。
+
 ## Web 页面
 
 在插件页面打开浏览器开发者工具。页面脚本加载时抛出的错误会出现在控制台中。
@@ -158,7 +181,7 @@ printf '{}' | ONEKVM_EXTENSION_DATA=/tmp/ext-data \
 | `install-local` 拒绝未签名包 | 缺少标记文件。使用 `onekvm-ext deploy`，或先以 root 身份创建文件 |
 | 安装失败并提示架构错误 | 为设备对应的机型构建，见[开发环境](environment.md#机型) |
 | 方法返回 `decode method response` | 程序未向标准输出写内容，或写入了普通文本或多个 JSON 值。请将诊断信息写到标准错误 |
-| 方法返回 `command timed out` | 方法运行超过 `timeout_seconds`（默认 10 秒，最大 30），它启动的后台进程仍占用标准输出或标准错误，或 `cpu_quota` 过低（Shell 方法用 25%）。将耗时任务移到服务中 |
+| 方法返回 `command timed out` | 方法运行超过 `timeout_seconds`（默认 10 秒，最大 30），它启动的后台进程仍占用标准输出或标准错误，或 `cpu_quota` 过低（见[设置资源限制](#设置资源限制)）。将耗时任务移到服务中 |
 | `method … is unavailable while extension … is disabled` | 启用插件或设置 `available_when_disabled` |
 | 页面仍显示旧版本 | 离开页面后重新打开，宿主只提供已安装的版本 |
 | 屏幕上没有 App | 检查 `onekvm-ext screen` 的输出，并确认插件已启用 |

@@ -310,6 +310,7 @@ OE 检查的是外层 IPK，因此要在 `RDEPENDS` 中显式声明镜像内 ELF
 4. 核对清单、服务、设置、布局和 Vue 文案表中的 `default`、`zh` 和 `zh-TW` 文案。
 5. 确认权限和能力列表仅包含必需项。
 6. 测试启用、禁用、更新配置、协调状态、健康检查和每个方法。
-7. 为本次发布提升 Makefile 中的 `VERSION`，见[发布](release.md#版本)。
-8. 更新许可证校验和及配方版本，并在组件锁文件中注册发布提交。
-9. 构建固定提交的发布 IPK。构建时会一并运行 `onekvm-extension` QA 检查。
+7. 用 `onekvm-ext usage` 的测量结果设置 `resource_limits`，见[设置资源限制](debugging.md#设置资源限制)。
+8. 为本次发布提升 Makefile 中的 `VERSION`，见[发布](release.md#版本)。
+9. 更新许可证校验和及配方版本，并在组件锁文件中注册发布提交。
+10. 构建固定提交的发布 IPK。构建时会一并运行 `onekvm-extension` QA 检查。

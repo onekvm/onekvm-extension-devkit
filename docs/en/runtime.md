@@ -360,7 +360,8 @@ and rollback data during upgrades. See the
    layout, and Vue catalogs.
 5. Confirm the permission and capability lists are minimal.
 6. Test enable, disable, config update, reconcile, health, and every method.
-7. Raise `VERSION` in the Makefile for the release (see [Release](release.md#versions)).
-8. Update the license checksum and the recipe version, and register the
+7. Set `resource_limits` from `onekvm-ext usage` ([Set resource limits](debugging.md#set-resource-limits)).
+8. Raise `VERSION` in the Makefile for the release (see [Release](release.md#versions)).
+9. Update the license checksum and the recipe version, and register the
    release commit in the component lock.
-9. Build the pinned release IPK; the `onekvm-extension` QA runs as part of it.
+10. Build the pinned release IPK; the `onekvm-extension` QA runs as part of it.

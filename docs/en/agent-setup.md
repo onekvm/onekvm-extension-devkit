@@ -90,10 +90,15 @@ Never flash images, change partitions or reboot the device.
 8. **Feature.** Replace the generated counter with what the user asked for,
    using `onekvm-extension-create` and, for the screen App,
    `onekvm-extension-screen`. Repeat check, build and deploy until it works.
-9. **Hand over.** Tell the user the names you chose, where to open the
+9. **Limits.** The generated `resource_limits` are generous development
+   limits. Run `onekvm-ext usage root@<device IP> <id> --for 120` and use
+   every part of the extension while it runs, set the suggested limits,
+   deploy and measure again (see `onekvm-extension-debug`). Tell the user the
+   limits you chose.
+10. **Hand over.** Tell the user the names you chose, where to open the
    extension (under **Plugins** in the web UI, and in the App list on the
    device screen), and the build and deploy commands for their next change.
-10. **Security warning.** End with a clearly marked warning: this computer
+11. **Security warning.** End with a clearly marked warning: this computer
     can log in to the device as root over SSH. When the user is done, they
     should first run `onekvm-extension-devkit/tools/onekvm-ext untrust
     root@<device IP>` to remove the signing key, then remove the SSH key
