@@ -11,9 +11,10 @@ The full guide is `docs/en/screen.md`; a working App is
 https://github.com/onekvm/onekvm-screen-display/blob/main/docs/extension-points.md
 and `packages/screen-ui/README.md` in the same repository.
 
-Explain things to the user like to a five-year-old (ELI5): everyday words,
-short sentences, and what it means for them. Keep commands, file names and
-menu paths exact.
+Explain things to the user at the level they chose: run
+`tools/onekvm-ext explain` once per session and follow what it prints. If
+the user has not chosen yet, ask with the answers it lists and save the
+answer with `tools/onekvm-ext explain <level>`.
 
 ## Shape
 

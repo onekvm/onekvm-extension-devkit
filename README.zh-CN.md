@@ -12,7 +12,9 @@
 克隆 https://github.com/onekvm/onekvm-extension-devkit.git，阅读并按其中的 docs/en/agent-setup.md 帮我搭建 OneKVM 插件开发环境，并创建第一个插件。
 ```
 
-代理只问你要做什么、要设备的访问权限，给你看实现计划，然后构建、安装并测试插件。
+代理会问你希望怎么解释（大白话、带一些技术词，或完全技术化）、要做什么、要设备的访问权限，
+再给你看实现计划，然后构建、安装并测试插件。之后想换解释方式，直接告诉代理，或运行
+`onekvm-ext explain simple|medium|technical`。
 
 > [!WARNING]
 > 开发期间，你的电脑可以用 root 身份通过 SSH 登录设备。完成后，请先运行

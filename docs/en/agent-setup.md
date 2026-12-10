@@ -11,22 +11,21 @@ the details and the error tables.
 
 ## Talking to the user
 
-Talk to the user in their language, and explain everything like to a
-five-year-old (ELI5):
+Talk to the user in their language, at the level of explanation they choose
+in step 1. `onekvm-extension-devkit/tools/onekvm-ext explain` prints that
+level and how to explain at it; follow it in every message: questions, the
+plan, errors and the hand-over.
 
-- Use everyday words and short sentences, one idea at a time.
-- Say what a thing means for the user, not how it works inside: "the
-  extension may connect to other computers on your network", not "it needs
-  the `network` permission".
-- When you cannot avoid a technical word, such as SSH key or IP address,
-  explain it in a few words the first time, with an everyday comparison if
-  it helps.
-- Keep commands, file names and menu paths exact, so the user can copy them.
-- When you ask something, say why you ask and what each answer does.
-- When something fails, first say what happened, what it means for the user
-  and what you will do next; show error text only after that.
+| Level | For | The same point at that level |
+| --- | --- | --- |
+| `simple` | People who do not program; explained like to a five-year-old (ELI5) | "The extension may connect to other computers on your network." |
+| `medium` | People who program but do not know OneKVM or Linux | "It needs the `network` permission, which lets it connect to other computers." |
+| `technical` | Developers | "Permissions: `network`." |
 
-A plan in plain words (step 4):
+The user can change the level at any time; save the new one with
+`onekvm-ext explain <level>`.
+
+A plan at the `simple` level (step 4):
 
 ```text
 My plan for "Network check":
@@ -40,10 +39,13 @@ My plan for "Network check":
 Shall I build it?
 ```
 
+At the `technical` level the same plan names the methods, the permissions
+and the build path directly.
+
 ## Asking the user
 
-Ask the user only two things up front: what to build, and access to the
-device. Find out everything else yourself: look at the device, choose the
+Ask the user only three things up front: how to explain things, what to
+build, and access to the device. Find out everything else yourself: look at the device, choose the
 names and the build path, and write them into a plan. Show the plan and let
 the user agree to it before you write code.
 
@@ -58,8 +60,14 @@ Never flash images, change partitions or reboot the device.
 
 ## Steps
 
-1. **What to build.** Ask "What should the extension do?" in plain text,
-   without options, and wait for the answer.
+1. **How to explain, and what to build.** Run
+   `onekvm-extension-devkit/tools/onekvm-ext explain`. If the user has not
+   chosen a level yet, ask "How should I explain things to you?" with your
+   question tool, offering "Simply, without technical words", "With some
+   technical words" and "Technically, as to a developer", and save the
+   answer with `onekvm-ext explain simple`, `medium` or `technical`. Then ask
+   "What should the extension do?" in plain text, without options, and wait
+   for the answer.
 2. **Access.** Find the user's SSH public key (`~/.ssh/id_ed25519.pub` or
    another `*.pub`; if there is none, create an ed25519 key). Show it and
    ask one question for the device IP address and permission to install
@@ -96,8 +104,8 @@ Never flash images, change partitions or reboot the device.
    - *Full*: native programs (C, C++, Rust, Go), a screen App or a runtime
      image. These are built with `onekvm-distro` for the device's machine.
 
-   Show the plan in plain words, as in the example under *Talking to the
-   user*, with the technical details in a short list after it. Ask whether
+   Show the plan at the user's level, as in the example under *Talking to
+   the user*. Ask whether
    to build it, offering "Build it" and "Change the plan"; the user types
    the changes with the second answer.
    Update the plan until the user agrees. Switch to the full path later if
@@ -142,9 +150,10 @@ Never flash images, change partitions or reboot the device.
     plan and why, which tests passed, where to open the extension (under
     **Plugins** in the web UI, and in the App list on the device screen), and
     the build and deploy commands for their next change.
-11. **Security warning.** End with a clearly marked warning in plain words:
-    this computer can now log in to the device with full control (as root,
-    over SSH), like a spare key to the house. When the user is done, they
+11. **Security warning.** End with a clearly marked warning at the user's
+    level: this computer can now log in to the device with full control (as
+    root, over SSH); at the `simple` level, compare it to a spare key to the
+    house. When the user is done, they
     should first run `onekvm-extension-devkit/tools/onekvm-ext untrust
     root@<device IP>` to remove the signing key, then remove the SSH key
     under **Advanced settings → Services → SSH settings → Allowed SSH public

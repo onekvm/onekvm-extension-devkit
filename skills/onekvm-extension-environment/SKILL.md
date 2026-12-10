@@ -9,9 +9,10 @@ Paths are relative to the devkit root: the `onekvm-extension-devkit`
 checkout that contains `tools/onekvm-ext`. The full guide is
 `docs/en/environment.md`.
 
-Explain things to the user like to a five-year-old (ELI5): everyday words,
-short sentences, and what it means for them. Keep commands, file names and
-menu paths exact.
+Explain things to the user at the level they chose: run
+`tools/onekvm-ext explain` once per session and follow what it prints. If
+the user has not chosen yet, ask with the answers it lists and save the
+answer with `tools/onekvm-ext explain <level>`.
 
 ## Without the build environment
 

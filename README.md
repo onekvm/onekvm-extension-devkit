@@ -15,8 +15,11 @@ send:
 Clone https://github.com/onekvm/onekvm-extension-devkit.git, then read and follow its docs/en/agent-setup.md to set up a OneKVM extension workspace and create my first extension.
 ```
 
-The agent asks what you want to build and for access to your device, shows
-you its plan, then builds, installs and tests the extension.
+The agent asks how to explain things to you (simply, with some technical
+words, or technically), what you want to build and for access to your device.
+It shows you its plan, then builds, installs and tests the extension. To
+change how it explains things, tell it, or run
+`onekvm-ext explain simple|medium|technical`.
 
 > [!WARNING]
 > Development gives your computer root SSH access to the device. When you are

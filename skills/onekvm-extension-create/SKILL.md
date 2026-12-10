@@ -8,17 +8,17 @@ description: Create a OneKVM extension (plugin) or change its manifest, command 
 Paths are relative to the devkit root: the `onekvm-extension-devkit`
 checkout that contains `tools/onekvm-ext` (two levels above this file).
 
-Explain things to the user like to a five-year-old (ELI5): everyday words,
-short sentences, and what it means for them. Keep commands, file names and
-menu paths exact.
+Explain things to the user at the level they chose: run
+`tools/onekvm-ext explain` once per session and follow what it prints. If
+the user has not chosen yet, ask with the answers it lists and save the
+answer with `tools/onekvm-ext explain <level>`.
 
 ## Plan
 
 Before writing code for a new extension or a new feature, write a short plan
-that the user can read in a minute, show it and agree on it. Tell the user
-what they will see and be able to do, what the extension may access and how
-you will test it, in plain words; put the technical items below in a short
-list after that. Decide:
+that the user can read in a minute, show it and agree on it. Tell the user,
+at their level, what they will see and be able to do, what the extension may
+access and how you will test it. Decide:
 
 | Item | Decide | Reference |
 | --- | --- | --- |
