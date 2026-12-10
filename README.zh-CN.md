@@ -24,7 +24,7 @@
 
 | 插件内容 | 构建方式 | 需要 |
 | --- | --- | --- |
-| Web 页面和 Shell 脚本 | `onekvm-ext pack`：一个 IPK 适用所有设备 | Python 3.10+、Git、Make、GnuPG、SSH；Vite 页面另需 Node.js 20+ |
+| Web 页面和 Shell 脚本 | `onekvm-ext pack`：一个 IPK 适用所有设备 | Python 3.10+、Git、Make、GnuPG、SSH；Vite 页面另需 Node.js 20 或 22+ |
 | 原生代码、屏幕 App 或运行时镜像 | `onekvm-distro`：每种架构一个 IPK | x86_64 Linux、Docker 或 Podman、100 GB 以上磁盘；首次构建需要数小时 |
 
 先把 SSH 公钥添加到设备，见[实机调试](docs/zh/debugging.md#准备设备)。然后用 `trust` 把你的签名公钥登记到设备（密钥在首次使用时创建）：

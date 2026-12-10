@@ -20,7 +20,7 @@ checkout that contains `tools/onekvm-ext` (two levels above this file).
    ```
 
    `--vite` writes the page as Vue single-file components in `web/src/`,
-   built by Vite (Node.js 20+); use it for larger pages. The build fails on
+   built by Vite (Node.js 20 or 22+); use it for larger pages. The build fails on
    Vue functions the web UI does not provide and on `<style>` blocks: put
    styles in `web/src/page.css` (see `docs/en/runtime.md` and
    `examples/system-info`).

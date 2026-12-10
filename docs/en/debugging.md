@@ -46,6 +46,8 @@ onekvm-extension status <id>
 ```
 
 If the file already exists, `deploy` neither creates nor removes it.
+`deploy`, `trust` and `untrust` on the same device run one at a time; a
+second command waits until the first one ends.
 
 `--no-enable` installs without enabling. `--release-bundle` installs an IPKS
 signed with the device image's keys, such as an official release bundle, as

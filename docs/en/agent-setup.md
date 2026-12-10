@@ -58,7 +58,7 @@ Never flash images, change partitions or reboot the device.
 
    Switch to the full path later if the feature turns out to need it.
 5. **Host.** Light: check Python 3.10+, Git, GNU Make, GnuPG and an SSH
-   client; with `--vite` also Node.js 20 or newer and npm. Full: also clone `https://github.com/onekvm/onekvm-distro.git` next to
+   client; with `--vite` also Node.js 20 or 22+ and npm. Full: also clone `https://github.com/onekvm/onekvm-distro.git` next to
    `onekvm-extension-devkit`, check the requirements in
    `onekvm-extension-devkit/docs/en/environment.md` (Linux x86_64, GnuPG,
    OpenSSL, `flock`, Docker or Podman, well over 100 GB free disk), run

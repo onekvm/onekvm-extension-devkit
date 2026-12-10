@@ -37,7 +37,8 @@ the IPK itself if the file is missing) and checks it on the device against
 the keys in `/data/onekvm-devkit/trusted.kbx`. Then it creates
 `/run/onekvm/allow-unsigned-extension-packages` if it is missing, runs
 `onekvm-extension install-local --enable-after-install=true` and removes the
-file it created, even on failure. It replaces the installed
+file it created, even on failure. Commands on one device wait for each
+other. It replaces the installed
 package even when the new one has the same or an older version.
 `deploy --release-bundle` installs an IPKS signed with the image's keys
 without a developer signature or the marker.

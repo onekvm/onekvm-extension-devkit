@@ -20,7 +20,7 @@ build those as described below.
 | Web page | Written as | Host tools |
 | --- | --- | --- |
 | `onekvm-ext new` | `web/page.js`: Vue 3 render functions using the web UI's Vue and Naive UI; no build step | Python 3.10+, Git, GNU Make, GnuPG, an SSH client |
-| `onekvm-ext new --vite` | `web/src/*.vue`: Vue 3 single-file components that Vite builds into `web/dist/page.js` | The same, plus Node.js 20 or newer with npm |
+| `onekvm-ext new --vite` | `web/src/*.vue`: Vue 3 single-file components that Vite builds into `web/dist/page.js` | The same, plus Node.js 20 or 22+ with npm |
 
 For a Vite page, `make install` runs `npm ci` and `npm run build:web` when the
 sources change; an OE recipe builds the page with the `onekvm-web` class

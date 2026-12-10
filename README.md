@@ -29,7 +29,7 @@ does the rest.
 
 | Your extension has | Build with | You need |
 | --- | --- | --- |
-| A web page and shell scripts | `onekvm-ext pack`: one IPK for all devices | Python 3.10+, Git, Make, GnuPG, SSH; Node.js 20+ for a Vite page |
+| A web page and shell scripts | `onekvm-ext pack`: one IPK for all devices | Python 3.10+, Git, Make, GnuPG, SSH; Node.js 20 or 22+ for a Vite page |
 | Native code, a screen App or a runtime image | `onekvm-distro`: one IPK per architecture | x86_64 Linux, Docker or Podman, 100+ GB of disk; the first build takes hours |
 
 First add your SSH key to the device, as in

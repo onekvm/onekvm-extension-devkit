@@ -16,7 +16,7 @@
 | Web 页面 | 写法 | 主机工具 |
 | --- | --- | --- |
 | `onekvm-ext new` | `web/page.js`：用 Web 界面提供的 Vue 和 Naive UI 编写 Vue 3 渲染函数，无需构建 | Python 3.10+、Git、GNU Make、GnuPG、SSH 客户端 |
-| `onekvm-ext new --vite` | `web/src/*.vue`：Vue 3 单文件组件，由 Vite 构建为 `web/dist/page.js` | 同上，另需 Node.js 20 或更新版本及 npm |
+| `onekvm-ext new --vite` | `web/src/*.vue`：Vue 3 单文件组件，由 Vite 构建为 `web/dist/page.js` | 同上，另需 Node.js 20 或 22+ 及 npm |
 
 使用 Vite 的页面在源码变化时由 `make install` 运行 `npm ci` 和 `npm run build:web` 构建；
 OE 配方则用 `onekvm-web` 类构建页面。页面可以使用的内容见[运行时](runtime.md#vue-单文件组件)。

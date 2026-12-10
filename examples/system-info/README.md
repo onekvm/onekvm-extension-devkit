@@ -25,7 +25,7 @@ Vue functions the web UI does not provide, such as `renderSlot` from a
 
 ## Try it on your device
 
-Needs Node.js 20 or newer, npm and GnuPG. From the devkit checkout:
+Needs Node.js 20 or 22+, npm and GnuPG. From the devkit checkout:
 
 ```sh
 make -C examples/system-info test

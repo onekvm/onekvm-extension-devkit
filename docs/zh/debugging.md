@@ -38,6 +38,7 @@ onekvm-extension status <id>
 ```
 
 如果标记文件已存在，`deploy` 不会再创建它，也不会删除它。
+同一台设备上的 `deploy`、`trust` 和 `untrust` 依次执行，后来的命令会等前一个结束。
 
 加上 `--no-enable` 可在安装后保持禁用。`--release-bundle` 直接安装用设备系统镜像内置密钥签名的 IPKS
 （例如正式发布的离线包），不需要你的签名，也不创建标记文件。
