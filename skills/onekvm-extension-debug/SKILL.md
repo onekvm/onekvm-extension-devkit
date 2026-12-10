@@ -39,6 +39,8 @@ the keys in `/data/onekvm-devkit/trusted.kbx`. Then it creates
 `onekvm-extension install-local --enable-after-install=true` and removes the
 file it created, even on failure. It replaces the installed
 package even when the new one has the same or an older version.
+`deploy --release-bundle` installs an IPKS signed with the image's keys
+without a developer signature or the marker.
 
 After a new install: methods use the new program immediately, services are
 restarted by the host, the web page needs to be left and reopened, the screen
@@ -49,6 +51,7 @@ App needs to be reopened from the App list.
 | Symptom | Check |
 | --- | --- |
 | `deploy`: device trusts no signing key | `tools/onekvm-ext trust <dest>` |
+| `deploy`: `.asc` does not match the package | Rebuilt after signing: `tools/onekvm-ext sign <ipk>` |
 | `deploy`: key that signed the package is not trusted | Someone else signed it: `trust <dest> <their public key file>`, or delete the `.asc` to sign with the user's key |
 | Install rejected | Architecture matches the device (`pack` packages are `all`); unsigned marker present (use `deploy`) |
 | `decode method response` | Program must print exactly one JSON value on stdout; diagnostics to stderr |

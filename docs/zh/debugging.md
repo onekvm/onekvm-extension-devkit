@@ -11,7 +11,8 @@
    SSH 仅支持公钥登录，列表为空时无法通过 SSH 登录。确认 SSH 服务正在运行。
 3. 运行 `ssh root@<device IP> onekvm-extension list` 检查能否登录。
 4. 运行 `tools/onekvm-ext trust root@<device IP>`，让设备接受用你的密钥签名的包。
-   第一次运行 `trust`、`pack` 或 `sign` 时会在 `~/.local/share/onekvm-ext/gnupg` 中创建你的密钥；
+   第一次运行 `trust`、`pack` 或 `sign` 时会在 `~/.local/share/onekvm-ext/gnupg`
+   （设置了 `ONEKVM_EXT_HOME` 时为 `$ONEKVM_EXT_HOME/gnupg`）中创建你的密钥；
    `tools/onekvm-ext key` 输出它的公钥。设备把公钥保存在 `/data/onekvm-devkit/`，只供 `onekvm-ext deploy` 使用。
 
 `onekvm-ext` 会调用你平时使用的 `ssh` 客户端。需要时在命令名后加上 `-p <port>` 或 `-i <key file>`，
@@ -38,7 +39,10 @@ onekvm-extension status <id>
 
 如果标记文件已存在，`deploy` 不会再创建它，也不会删除它。
 
-加上 `--no-enable` 可在安装后保持禁用。`/run/onekvm` 下的标记文件存在时，Web 界面中的
+加上 `--no-enable` 可在安装后保持禁用。`--release-bundle` 直接安装用设备系统镜像内置密钥签名的 IPKS
+（例如正式发布的离线包），不需要你的签名，也不创建标记文件。
+
+`/run/onekvm` 下的标记文件存在时，Web 界面中的
 **插件 → 安装本地 IPK 或 IPKS** 也接受未签名包，大小上限为 32 MiB。重启会移除此文件。
 
 ## 编辑、构建和安装
@@ -122,6 +126,7 @@ printf '{}' | ONEKVM_EXTENSION_DATA=/tmp/ext-data \
 | 现象 | 原因和解决办法 |
 | --- | --- |
 | `deploy` 提示设备还没有登记签名密钥 | 运行 `tools/onekvm-ext trust root@<device IP>` |
+| `deploy` 提示 `.asc` 文件与软件包不符 | 软件包在签名后重新构建过，运行 `tools/onekvm-ext sign <package>` 重新签名 |
 | `deploy` 提示设备不信任签名的密钥 | 用 `trust root@<device IP> <key file>` 登记那把公钥，或删除 `.asc` 文件，让 `deploy` 用你的密钥签名 |
 | `install-local` 拒绝未签名包 | 缺少标记文件。使用 `onekvm-ext deploy`，或先以 root 身份创建文件 |
 | 安装失败并提示架构错误 | 为设备对应的机型构建，见[开发环境](environment.md#机型) |

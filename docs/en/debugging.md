@@ -13,7 +13,8 @@ Any OneKVM device works. Installing a development build needs root access over S
 3. Check access: `ssh root@<device IP> onekvm-extension list`.
 4. Let the device install packages signed with your key:
    `tools/onekvm-ext trust root@<device IP>`. The first `trust`, `pack` or
-   `sign` creates your key in `~/.local/share/onekvm-ext/gnupg`;
+   `sign` creates your key in `~/.local/share/onekvm-ext/gnupg`
+   (`$ONEKVM_EXT_HOME/gnupg` if that variable is set);
    `tools/onekvm-ext key` prints its public key. The device keeps the key in
    `/data/onekvm-devkit/` and uses it only for `onekvm-ext deploy`.
 
@@ -46,7 +47,11 @@ onekvm-extension status <id>
 
 If the file already exists, `deploy` neither creates nor removes it.
 
-`--no-enable` installs without enabling. While the file in `/run/onekvm`
+`--no-enable` installs without enabling. `--release-bundle` installs an IPKS
+signed with the device image's keys, such as an official release bundle, as
+it is: without your signature and without the marker file.
+
+While the file in `/run/onekvm`
 exists, **Plugins → Install local IPK or IPKS** in the web UI also accepts
 unsigned packages (up to 32 MiB). A reboot removes the file.
 
@@ -143,6 +148,7 @@ See [Screen](screen.md#debugging) for details.
 | Symptom | Cause and fix |
 | --- | --- |
 | `deploy`: the device trusts no signing key yet | Run `tools/onekvm-ext trust root@<device IP>` |
+| `deploy`: the `.asc` file does not match the package | The package was rebuilt after it was signed; run `tools/onekvm-ext sign <package>` |
 | `deploy`: the device does not trust the key that signed the package | Register that public key with `trust root@<device IP> <key file>`, or delete the `.asc` file so that `deploy` signs the package with your key |
 | `install-local` rejects an unsigned package | The marker file is missing; use `onekvm-ext deploy`, or create it as root first |
 | Install fails with an architecture error | Build for the device's machine (see [Environment](environment.md#machines)) |

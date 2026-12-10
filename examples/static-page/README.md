@@ -24,7 +24,7 @@ tools/onekvm-ext deploy root@<device IP> "$ipk"
 ```
 
 The devkit layer's `onekvm-extension-example-static-page` recipe builds the
-same package with `onekvm-distro`.
+same files with `onekvm-distro`.
 
 The page appears in Advanced Settings. The declared `session` route is also
 available below `/api/plugins/example-static-page/` to authenticated users.

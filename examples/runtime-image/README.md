@@ -14,11 +14,13 @@ ONEKVM_DEBUG_WORKTREES=onekvm-extension-devkit \
 ```
 
 The target image must provide the `onekvm-extension-runtime-image`
-capability. Install the IPK on a device and call the method:
+capability. The device installs runtime images only from a signed package
+source, not with `onekvm-ext deploy`: publish the build's IPK directory as in
+[Your own package source](../../docs/en/release.md#your-own-package-source),
+add it in the **Plugin Marketplace**, install the extension there, then call
+the method:
 
 ```sh
-tools/onekvm-ext trust root@<device IP>    # once per device
-tools/onekvm-ext deploy root@<device IP> <path to the IPK>
 tools/onekvm-ext invoke root@<device IP> example-runtime-image probe
 ```
 

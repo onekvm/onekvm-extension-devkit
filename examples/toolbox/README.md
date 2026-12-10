@@ -25,4 +25,4 @@ tools/onekvm-ext deploy root@<device IP> "$ipk"
 ```
 
 The devkit layer's `onekvm-extension-example-toolbox` recipe builds the same
-package with `onekvm-distro`.
+files with `onekvm-distro`.

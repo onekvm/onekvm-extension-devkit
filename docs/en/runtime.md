@@ -338,8 +338,9 @@ Build with the same target and system version that will install the package.
 
 Run `make ONEKVM_MACHINE=<machine> build extension <key>` as usual. On a
 target image providing `onekvm-extension-runtime-image`, install from a
-package source or, during development, with `onekvm-ext deploy`. Use a package
-source for packages above the 32 MiB local upload limit. The SquashFS image
+signed package source; the device refuses runtime images from
+`onekvm-ext deploy` and from unsigned uploads. Packages above the 32 MiB local
+upload limit also need a package source. The SquashFS image
 may be up to 240 MiB. Allow disk space for the download, installed package,
 and rollback data during upgrades. See the
 [worked example](../../examples/runtime-image/README.md) and [Release](release.md).
