@@ -11,7 +11,7 @@ checkout that contains `tools/onekvm-ext` (two levels above this file).
 ## New extension
 
 1. Pick the smallest runtime model that fits: command methods, static page,
-   service, controller or protocol. The table is in `docs/runtime.md`.
+   service, controller or protocol. The table is in `docs/en/runtime.md`.
 2. Create the repository as a sibling of `onekvm-distro`:
 
    ```sh
@@ -32,11 +32,11 @@ checkout that contains `tools/onekvm-ext` (two levels above this file).
 ## Changing an extension
 
 - Manifest: read [references/manifest.md](references/manifest.md); the full
-  reference is `docs/manifest.md`. Service template:
+  reference is `docs/en/manifest.md`. Service template:
   [assets/manifest.json.in](assets/manifest.json.in); layout page:
   [assets/page.json](assets/page.json).
 - Pages, methods, controllers, settings, data, logging:
-  [references/runtime.md](references/runtime.md) and `docs/runtime.md`.
+  [references/runtime.md](references/runtime.md) and `docs/en/runtime.md`.
 - Makefile, CMake, recipe, staged install:
   [references/packaging.md](references/packaging.md).
 

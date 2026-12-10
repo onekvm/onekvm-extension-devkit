@@ -1,6 +1,6 @@
 # 实机调试
 
-[English](debugging.md) | 简体中文
+[English](../en/debugging.md) | 简体中文
 
 任何 OneKVM 设备都可以。安装开发版本需要通过 SSH 以 root 身份登录，设置方法见下文。
 
@@ -111,20 +111,20 @@ printf '{}' | ONEKVM_EXTENSION_DATA=/tmp/ext-data \
 - 在 Web 界面中打开 **屏幕显示 → 远程操作**，可查看设备的实际屏幕画面，并进行触摸和旋钮操作。
 - **屏幕显示 → 开发者** 可查看运行中的 App 的组件树、控制台输出和错误，执行 JavaScript 表达式，以及暂停或逐帧运行。
 
-详见[屏幕 App](screen.zh-CN.md#调试)。
+详见[屏幕 App](screen.md#调试)。
 
 ## 常见问题
 
 | 现象 | 原因和解决办法 |
 | --- | --- |
 | `install-local` 拒绝未签名包 | 缺少标记文件。使用 `onekvm-ext deploy`，或先以 root 身份创建文件 |
-| 安装失败并提示架构错误 | 为设备对应的机型构建，见[开发环境](environment.zh-CN.md#机型) |
+| 安装失败并提示架构错误 | 为设备对应的机型构建，见[开发环境](environment.md#机型) |
 | 方法返回 `decode method response` | 程序未向标准输出写内容，或写入了普通文本或多个 JSON 值。请将诊断信息写到标准错误 |
 | 方法超时 | 默认上限是 10 秒，`timeout_seconds` 最大可设为 30。将耗时任务移到服务中 |
 | `method … is unavailable while extension … is disabled` | 启用插件或设置 `available_when_disabled` |
 | 页面仍显示旧版本 | 离开页面后重新打开，宿主只提供已安装的版本 |
 | 屏幕上没有 App | 检查 `onekvm-ext screen` 的输出，并确认插件已启用 |
-| App 显示 `?` 或空方框 | 程序包中的字体缺少字符，见[屏幕 App](screen.zh-CN.md#文字与字体) |
+| App 显示 `?` 或空方框 | 程序包中的字体缺少字符，见[屏幕 App](screen.md#文字与字体) |
 
 ## 清理
 

@@ -1,6 +1,6 @@
 # 发布插件
 
-[English](release.md) | 简体中文
+[English](../en/release.md) | 简体中文
 
 ## 版本
 
@@ -21,7 +21,7 @@
 2. 如果 `PV` 有变更，将配方文件名改为新版本。
 3. 运行 `onekvm-ext register <extension directory>`，将提交写入 `kas/components-local.lock`。
 4. 取消设置 `ONEKVM_DEBUG_WORKTREES`，再运行 `make ONEKVM_MACHINE=<machine> build extension <key>`。
-5. 对支持的每个软件包架构重复第 4 步，见[开发环境](environment.zh-CN.md#机型)。
+5. 对支持的每个软件包架构重复第 4 步，见[开发环境](environment.md#机型)。
 
 如果仓库已公开，请在配方中将 `ONEKVM_COMPONENT_GIT_URI` 设为仓库的 HTTPS Git URL，
 并在锁文件的对应行使用同一 URL（`https://…`），以便他人构建同一个提交。
@@ -30,7 +30,7 @@
 
 | 方式 | 谁可以安装 | 所需条件 |
 | --- | --- | --- |
-| 给测试者提供 IPK 文件 | 能通过 SSH 以 root 身份登录设备的用户 | 测试者按[实机调试](debugging.zh-CN.md#安装开发版本)中的步骤安装 |
+| 给测试者提供 IPK 文件 | 能通过 SSH 以 root 身份登录设备的用户 | 测试者按[实机调试](debugging.md#安装开发版本)中的步骤安装 |
 | 自建软件源 | 在 **插件市场** 中添加该软件源的用户 | Web 服务器和 OpenPGP 签名密钥 |
 | OneKVM 软件源 | 所有 OneKVM 用户 | 通过 OneKVM 项目审核 |
 

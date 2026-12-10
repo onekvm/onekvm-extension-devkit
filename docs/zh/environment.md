@@ -1,6 +1,6 @@
 # 开发环境
 
-[English](environment.md) | 简体中文
+[English](../en/environment.md) | 简体中文
 
 使用 OneKVM 的 OpenEmbedded 发行版（[`onekvm-distro`](https://github.com/onekvm/onekvm-distro)）构建插件。
 构建在容器内使用与设备镜像相同的工具链、C 库和打包规则，在生成 IPK 之前会检查软件包。
@@ -127,8 +127,8 @@ do_install() {
 
 保留 `-C ${S}`，因为工作树构建在单独的目录中编译。
 使用环境中的 `$(CC)`、`$(CFLAGS)` 和 `$(LDFLAGS)`，NanoKVM 构建会通过这些变量传入
-C906 处理器核心所需的 `-mno-fence-tso`（见[运行时](runtime.zh-CN.md#nanokvm-原生代码)）。
-使用 CMake、Rust、Go 或 npm 构建时，见[运行时](runtime.zh-CN.md#构建与安装)。
+C906 处理器核心所需的 `-mno-fence-tso`（见[运行时](runtime.md#nanokvm-原生代码)）。
+使用 CMake、Rust、Go 或 npm 构建时，见[运行时](runtime.md#构建与安装)。
 
 ## 常见问题
 

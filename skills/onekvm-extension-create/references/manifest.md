@@ -1,6 +1,6 @@
 # Manifest contract
 
-Read [the manifest reference](../../../docs/manifest.md) for full field tables and examples.
+Read [the manifest reference](../../../docs/en/manifest.md) for full field tables and examples.
 
 ## Identity and required fields
 

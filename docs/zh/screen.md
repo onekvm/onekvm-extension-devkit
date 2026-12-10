@@ -1,6 +1,6 @@
 # 屏幕 App
 
-[English](screen.md) | 简体中文
+[English](../en/screen.md) | 简体中文
 
 NanoKVM Pro Desk、NanoKVM Go 和 PicoKVM 配有小屏幕，按型号通过触摸或旋钮操作。插件可以提供以下内容。
 
@@ -17,7 +17,7 @@ NanoKVM Pro Desk、NanoKVM Go 和 PicoKVM 配有小屏幕，按型号通过触�
 完整约定见[屏幕扩展点](https://github.com/onekvm/onekvm-screen-display/blob/main/docs/extension-points.md)。
 
 可用 `onekvm-ext new <directory> --screen-app` 创建项目，或参考
-[`examples/hello/screen-app`](../examples/hello/screen-app)。
+[`examples/hello/screen-app`](../../examples/hello/screen-app)。
 
 ## 文件
 

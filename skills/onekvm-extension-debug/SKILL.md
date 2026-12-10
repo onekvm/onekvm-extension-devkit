@@ -6,7 +6,7 @@ description: Install, run and debug a OneKVM extension on a device over SSH - de
 # Debug a OneKVM extension on a device
 
 Paths are relative to the devkit root (the checkout with `tools/onekvm-ext`).
-The full guide is `docs/debugging.md`. `<dest>` is an SSH destination such
+The full guide is `docs/en/debugging.md`. `<dest>` is an SSH destination such
 as `root@<device IP>`; add `-p`/`-i` after the subcommand when needed.
 
 ## Before you start

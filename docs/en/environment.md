@@ -1,6 +1,6 @@
 # Development environment
 
-English | [简体中文](environment.zh-CN.md)
+English | [简体中文](../zh/environment.md)
 
 Extensions are built with the OneKVM OpenEmbedded distribution
 ([`onekvm-distro`](https://github.com/onekvm/onekvm-distro)). It compiles your

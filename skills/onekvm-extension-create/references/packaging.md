@@ -52,7 +52,7 @@ Keep `-C ${S}`: working-tree (externalsrc) builds run in a separate `${B}`.
 For CMake set `CMAKE_INSTALL_PREFIX=${ONEKVM_EXTENSION_ROOT}` and pass the
 cached version/architecture variables. Build with the recipe's `CC` and `CXX`:
 on NanoKVM they carry `-mno-fence-tso`, because the C906 traps on each
-`fence.tso` (see `docs/runtime.md`). `tools/onekvm-ext new` writes a complete
+`fence.tso` (see `docs/en/runtime.md`). `tools/onekvm-ext new` writes a complete
 recipe; the component lock supplies the source URL and commit.
 
 Build npm or pnpm pages (Vite, Vue single-file components) in the recipe

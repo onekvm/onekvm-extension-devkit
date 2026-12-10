@@ -2,7 +2,7 @@
 
 This file is for a coding agent that a user asked to set up a OneKVM
 extension workspace and create their first extension. People can follow
-[the README](../README.md) instead.
+[the README](../../README.md) instead.
 
 Talk to the user in their language. Paths below are relative to the
 workspace: the directory that contains this `onekvm-extension-devkit`
@@ -54,7 +54,7 @@ Never flash images, change partitions or reboot the device.
 5. **Host.** Light: check Python 3.10+, Git, GNU Make and an SSH client.
    Full: also clone `https://github.com/onekvm/onekvm-distro.git` next to
    `onekvm-extension-devkit`, check the requirements in
-   `onekvm-extension-devkit/docs/environment.md` (Linux x86_64, GnuPG,
+   `onekvm-extension-devkit/docs/en/environment.md` (Linux x86_64, GnuPG,
    OpenSSL, `flock`, Docker or Podman, well over 100 GB free disk), run
    `bash tools/setup_env.sh --machine <machine>` in `onekvm-distro` and check
    `make config show`.

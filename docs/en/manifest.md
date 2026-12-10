@@ -1,6 +1,6 @@
 # OneKVM extension manifest reference
 
-[简体中文](manifest.zh-CN.md)
+English | [简体中文](../zh/manifest.md)
 
 This reference covers API v2 manifests for extensions packaged with OneKVM. Put the generated `manifest.json` at the root of the installed extension.
 

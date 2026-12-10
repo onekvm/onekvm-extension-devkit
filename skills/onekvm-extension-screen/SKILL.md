@@ -6,7 +6,7 @@ description: Build or fix a OneKVM device screen App (PocketJS, Vue Vapor TSX, @
 # OneKVM screen App
 
 Paths are relative to the devkit root (the checkout with `tools/onekvm-ext`).
-The full guide is `docs/screen.md`; a working App is
+The full guide is `docs/en/screen.md`; a working App is
 `examples/hello/screen-app/`. Upstream contract:
 https://github.com/onekvm/onekvm-screen-display/blob/main/docs/extension-points.md
 and `packages/screen-ui/README.md` in the same repository.

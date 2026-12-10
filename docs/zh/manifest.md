@@ -1,6 +1,6 @@
 # OneKVM 扩展清单参考
 
-[English](manifest.md)
+[English](../en/manifest.md) | 简体中文
 
 本文介绍 OneKVM 扩展打包使用的 API v2 清单。将生成的 `manifest.json` 放在扩展安装根目录。
 

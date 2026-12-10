@@ -7,7 +7,7 @@
 在空目录中打开 Claude Code、Codex 或其他编码代理，发送：
 
 ```text
-克隆 https://github.com/onekvm/onekvm-extension-devkit.git，阅读并按其中的 docs/agent-setup.md 帮我搭建 OneKVM 插件开发环境，并创建第一个插件。
+克隆 https://github.com/onekvm/onekvm-extension-devkit.git，阅读并按其中的 docs/en/agent-setup.md 帮我搭建 OneKVM 插件开发环境，并创建第一个插件。
 ```
 
 代理只问你要做什么、要设备的访问权限，其余由它自己查看和完成。
@@ -50,7 +50,7 @@
 | Web 页面和 Shell 脚本 | `onekvm-ext pack`：一个 IPK 适用所有设备 | Python 3.10+、Git、Make、SSH |
 | 原生代码、屏幕 App 或运行时镜像 | `onekvm-distro`：每种架构一个 IPK | x86_64 Linux、Docker 或 Podman、100 GB 以上磁盘。首次构建需要数小时 |
 
-两种方式都要先把 SSH 公钥添加到设备，见[实机调试](docs/debugging.zh-CN.md#准备设备)。完成后按上方警告删除公钥。
+两种方式都要先把 SSH 公钥添加到设备，见[实机调试](docs/zh/debugging.md#准备设备)。完成后按上方警告删除公钥。
 
 ### Web 页面和 Shell
 
@@ -114,12 +114,12 @@ $T invoke root@<device IP> weather increment
 
 | 指南 | 内容 |
 | --- | --- |
-| [开发环境](docs/environment.zh-CN.md) | 主机、工作区、机型、构建 IPK |
-| [清单](docs/manifest.zh-CN.md) | 清单的全部字段 |
-| [运行时](docs/runtime.zh-CN.md) | 页面、方法、服务、设置、数据、日志、打包 |
-| [屏幕 App](docs/screen.zh-CN.md) | 布局、输入、字体、限制 |
-| [实机调试](docs/debugging.zh-CN.md) | 安装、日志、方法调用、屏幕诊断 |
-| [发布](docs/release.zh-CN.md) | 版本、发布构建、分发 |
+| [开发环境](docs/zh/environment.md) | 主机、工作区、机型、构建 IPK |
+| [清单](docs/zh/manifest.md) | 清单的全部字段 |
+| [运行时](docs/zh/runtime.md) | 页面、方法、服务、设置、数据、日志、打包 |
+| [屏幕 App](docs/zh/screen.md) | 布局、输入、字体、限制 |
+| [实机调试](docs/zh/debugging.md) | 安装、日志、方法调用、屏幕诊断 |
+| [发布](docs/zh/release.md) | 版本、发布构建、分发 |
 
 ## 机型
 

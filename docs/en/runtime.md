@@ -1,6 +1,6 @@
 # Extension runtime
 
-English | [简体中文](runtime.zh-CN.md)
+English | [简体中文](../zh/runtime.md)
 
 ## Repository layout
 
@@ -319,7 +319,7 @@ package source or, during development, with `onekvm-ext deploy`. Use a package
 source for packages above the 32 MiB local upload limit. The SquashFS image
 may be up to 240 MiB. Allow disk space for the download, installed package,
 and rollback data during upgrades. See the
-[worked example](../examples/runtime-image/README.md) and [Release](release.md).
+[worked example](../../examples/runtime-image/README.md) and [Release](release.md).
 
 ## Test and release checklist
 

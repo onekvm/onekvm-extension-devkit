@@ -8,7 +8,7 @@ Open Claude Code, Codex or another coding agent in an empty directory and
 send:
 
 ```text
-Clone https://github.com/onekvm/onekvm-extension-devkit.git, then read and follow its docs/agent-setup.md to set up a OneKVM extension workspace and create my first extension.
+Clone https://github.com/onekvm/onekvm-extension-devkit.git, then read and follow its docs/en/agent-setup.md to set up a OneKVM extension workspace and create my first extension.
 ```
 
 The agent asks what you want to build and for access to your device, then
@@ -55,7 +55,7 @@ Choose by what your extension contains:
 | Native code, a screen App or a runtime image | `onekvm-distro`: one IPK per architecture | x86_64 Linux, Docker or Podman, 100+ GB of disk. The first build takes hours |
 
 Either way, add your SSH key to the device first: see
-[Debugging](docs/debugging.md#prepare-the-device). Remove it when you are
+[Debugging](docs/en/debugging.md#prepare-the-device). Remove it when you are
 done, as in the warning above.
 
 ### Web page and shell
@@ -122,14 +122,14 @@ Run `tools/onekvm-ext --help` for all commands.
 
 | Guide | Topics |
 | --- | --- |
-| [Environment](docs/environment.md) | Host, workspace, machines, building IPKs |
-| [Manifest](docs/manifest.md) | All manifest fields |
-| [Runtime](docs/runtime.md) | Pages, methods, services, settings, data, logs, packaging |
-| [Screen](docs/screen.md) | Screen Apps: layout, input, fonts, limits |
-| [Debugging](docs/debugging.md) | Install, logs, method calls, screen diagnostics |
-| [Release](docs/release.md) | Versions, release builds, publishing |
+| [Environment](docs/en/environment.md) | Host, workspace, machines, building IPKs |
+| [Manifest](docs/en/manifest.md) | All manifest fields |
+| [Runtime](docs/en/runtime.md) | Pages, methods, services, settings, data, logs, packaging |
+| [Screen](docs/en/screen.md) | Screen Apps: layout, input, fonts, limits |
+| [Debugging](docs/en/debugging.md) | Install, logs, method calls, screen diagnostics |
+| [Release](docs/en/release.md) | Versions, release builds, publishing |
 
-Chinese versions are in `*.zh-CN.md`.
+Chinese versions are in [`docs/zh/`](docs/zh).
 
 ## Machines
 

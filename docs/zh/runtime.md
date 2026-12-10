@@ -1,6 +1,6 @@
 # 插件运行时
 
-[English](runtime.md) | 简体中文
+[English](../en/runtime.md) | 简体中文
 
 ## 仓库结构
 
@@ -284,7 +284,7 @@ OE 检查的是外层 IPK，因此要在 `RDEPENDS` 中显式声明镜像内 ELF
 照常运行 `make ONEKVM_MACHINE=<machine> build extension <key>`。
 在提供 `onekvm-extension-runtime-image` 的目标镜像上，可以从软件源安装，开发时也可使用 `onekvm-ext deploy`。
 超过本地上传上限 32 MiB 的软件包请通过软件源安装。SquashFS 镜像最多为 240 MiB。
-升级时请为下载的软件包、安装后的软件包和回滚数据预留磁盘空间。见[完整示例](../examples/runtime-image/README.md)和[发布](release.zh-CN.md)。
+升级时请为下载的软件包、安装后的软件包和回滚数据预留磁盘空间。见[完整示例](../../examples/runtime-image/README.md)和[发布](release.md)。
 
 ## 测试与发布检查清单
 

@@ -1,6 +1,6 @@
 # Releasing an extension
 
-English | [简体中文](release.zh-CN.md)
+English | [简体中文](../zh/release.md)
 
 ## Versions
 

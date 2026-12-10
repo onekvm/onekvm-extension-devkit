@@ -24,5 +24,5 @@ tools/onekvm-ext invoke root@<device IP> example-runtime-image probe
 The method returns `{"message":"example runtime ready"}`.
 
 Packages above the 32 MiB local upload limit must come from a package
-source; see [Release](../../docs/release.md) and the
-[runtime image section](../../docs/runtime.md#read-only-runtime-image-packaging).
+source; see [Release](../../docs/en/release.md) and the
+[runtime image section](../../docs/en/runtime.md#read-only-runtime-image-packaging).

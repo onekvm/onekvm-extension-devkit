@@ -7,7 +7,7 @@ description: Set up a OneKVM extension development workspace and build extension
 
 Paths are relative to the devkit root: the `onekvm-extension-devkit`
 checkout that contains `tools/onekvm-ext`. The full guide is
-`docs/environment.md`.
+`docs/en/environment.md`.
 
 ## Without the build environment
 

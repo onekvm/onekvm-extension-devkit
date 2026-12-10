@@ -1,6 +1,6 @@
 # Debugging on a device
 
-English | [简体中文](debugging.zh-CN.md)
+English | [简体中文](../zh/debugging.md)
 
 Any OneKVM device works. Installing a development build needs root access over SSH, set up below.
 

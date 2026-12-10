@@ -1,6 +1,6 @@
 # Screen Apps
 
-English | [简体中文](screen.zh-CN.md)
+English | [简体中文](../zh/screen.md)
 
 NanoKVM Pro Desk, NanoKVM Go and PicoKVM have a small screen, operated by
 touch or a rotary knob depending on the model. An extension can add:
@@ -20,7 +20,7 @@ the full contract is in the
 [screen extension points](https://github.com/onekvm/onekvm-screen-display/blob/main/docs/extension-points.md).
 
 Start from `onekvm-ext new <directory> --screen-app`, or look at
-[`examples/hello/screen-app`](../examples/hello/screen-app).
+[`examples/hello/screen-app`](../../examples/hello/screen-app).
 
 ## Files
 
