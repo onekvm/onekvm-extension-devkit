@@ -46,7 +46,9 @@ Never flash images, change partitions or reboot the device.
    tells you whether the device has a screen. `trust` creates the user's
    signing key on first use and registers its public key on the device;
    `deploy` installs only packages signed by a registered key. If `trust`
-   says GnuPG is missing, install `gpg` first (step 5).
+   says GnuPG is missing, install `gpg` first (step 5). If other agents or
+   people on this computer use the same device, lock it for this session first
+   ([Share a device](debugging.md#share-a-device)).
 4. **Path.** Choose the smallest path that fits the feature:
    - *Light*: a web page with shell commands or shell services and no screen
      App. `onekvm-ext pack` builds one package for every machine; there is

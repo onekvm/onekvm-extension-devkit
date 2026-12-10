@@ -22,6 +22,34 @@ Any OneKVM device works. Installing a development build needs root access over S
 `-i <key file>` after the command name when you need them, or set up a host
 alias in `~/.ssh/config`.
 
+## Share a device
+
+When other people or coding agents on your computer use the same device, lock
+it for your session first:
+
+```sh
+eval "$(tools/onekvm-ext lock root@<device IP> --owner "<your name or task>")"
+```
+
+While the lock is held, `deploy`, `invoke`, `trust` and `untrust` from other
+sessions stop with exit code 75 and say who holds the device; `status`,
+`logs` and `screen` still work. `lock` sets `ONEKVM_EXT_SESSION` in your shell,
+which lets your own commands through. A coding agent whose shell does not keep
+variables puts `ONEKVM_EXT_SESSION=<token>` in front of each command.
+
+| Command | Effect |
+| --- | --- |
+| `lock <dest> --for 30m` | Hold the device for 30 minutes (default 2 hours, at most 24); run it again in your session to extend |
+| `lock <dest> --wait 600` | Wait up to 10 minutes for another session to end |
+| `lock --status <dest>` | Show who holds the device |
+| `unlock <dest>` | End your session |
+| `unlock --force <dest>` | End another session; only for one that was abandoned |
+
+Without a session, each of these commands holds the device only while it
+runs. Sessions see each other only when they use the same lock directory,
+`~/.local/share/onekvm-ext/locks/` by default; set `ONEKVM_EXT_LOCK_DIR` to
+share another one. SSH aliases and addresses of the same device share a lock.
+
 ## Install a development build
 
 ```sh
@@ -169,11 +197,12 @@ ssh root@<device IP> onekvm-extension purge <id>    # also delete them
 ```
 
 Remove `/run/onekvm/allow-unsigned-extension-packages` if you created it by
-hand, or reboot the device.
+hand, or reboot the device. End your session with
+`tools/onekvm-ext unlock root@<device IP>` if you locked the device.
 
 When you no longer debug on the device, first remove your signing key while
 SSH still works: `tools/onekvm-ext untrust root@<device IP>`. Then remove
 your SSH key under **Advanced settings → Services → SSH settings → Allowed SSH
 public keys**. If you no longer need SSH, stop it and turn off **Start at
-boot** under **Advanced settings → Services**. Every allowed key and a running SSH service is a way
-into the device as root.
+boot** under **Advanced settings → Services**. Every allowed key and a running
+SSH service is a way into the device as root.

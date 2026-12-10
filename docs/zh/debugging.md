@@ -18,6 +18,30 @@
 `onekvm-ext` 会调用你平时使用的 `ssh` 客户端。需要时在命令名后加上 `-p <port>` 或 `-i <key file>`，
 也可以在 `~/.ssh/config` 中配置主机别名。
 
+## 共用设备
+
+本机还有其他人或编码代理使用同一台设备时，先为你的会话锁定设备：
+
+```sh
+eval "$(tools/onekvm-ext lock root@<device IP> --owner "<你的名字或任务>")"
+```
+
+锁定期间，其他会话的 `deploy`、`invoke`、`trust` 和 `untrust` 会以退出码 75 停止，并显示谁占用了设备；
+`status`、`logs` 和 `screen` 仍可使用。`lock` 会在你的 shell 中设置 `ONEKVM_EXT_SESSION`，
+你自己的命令据此通过。shell 不保留变量的编码代理，在每条命令前加上 `ONEKVM_EXT_SESSION=<token>`。
+
+| 命令 | 作用 |
+| --- | --- |
+| `lock <dest> --for 30m` | 占用设备 30 分钟（默认 2 小时，最多 24 小时）；在会话中再次运行可延长 |
+| `lock <dest> --wait 600` | 最多等 10 分钟，直到其他会话结束 |
+| `lock --status <dest>` | 查看谁占用了设备 |
+| `unlock <dest>` | 结束你的会话 |
+| `unlock --force <dest>` | 结束其他会话；只用于已被遗弃的会话 |
+
+没有会话时，这些命令只在运行期间占用设备。只有使用同一个锁目录的会话才能互相看到，
+默认目录为 `~/.local/share/onekvm-ext/locks/`；设置 `ONEKVM_EXT_LOCK_DIR` 可以共用其他目录。
+同一台设备的 SSH 别名和地址共用一把锁。
+
 ## 安装开发版本
 
 ```sh
@@ -146,6 +170,7 @@ ssh root@<device IP> onekvm-extension purge <id>    # 同时删除设置和数�
 ```
 
 如果手动创建了 `/run/onekvm/allow-unsigned-extension-packages`，请删除该文件或重启设备。
+如果锁定了设备，运行 `tools/onekvm-ext unlock root@<device IP>` 结束会话。
 
 不再在设备上调试时，先趁 SSH 还能用，运行 `tools/onekvm-ext untrust root@<device IP>` 删除签名公钥，
 再在 **高级设置 → 服务 → SSH 设置 → 允许的 SSH 公钥** 中删除你的 SSH 公钥。

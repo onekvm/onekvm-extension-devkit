@@ -18,6 +18,13 @@ as `root@<device IP>`; add `-p`/`-i` after the subcommand when needed.
   It creates the user's key on first use; `deploy` refuses packages that no
   registered key signed.
 - Only use the device the user gave you.
+- If other people or agents on this computer may use the device, lock it:
+  `tools/onekvm-ext lock <dest> --owner "<task>"` prints
+  `export ONEKVM_EXT_SESSION=<token>`. Put `ONEKVM_EXT_SESSION=<token>` before
+  every later `onekvm-ext` command (each shell call starts fresh), and
+  `--for 4h` or `lock` again for long work. Exit code 75 means another session
+  holds the device: tell the user or wait with `lock --wait <seconds>`; never
+  `unlock --force` a session that is not yours.
 - Build the IPK first: `ipk=$(tools/onekvm-ext pack <extension dir>)` for a
   web page and shell extension (one package for every machine), otherwise
   for the device's architecture with the `onekvm-extension-environment` skill.
@@ -79,7 +86,8 @@ screen with touch and knob input) and **Screen display → Developer**
 
 Remove test installs the user did not ask to keep:
 `ssh <dest> onekvm-extension remove <id>` (keeps data) or `purge <id>`.
-Make sure the marker file is gone. Do not reboot, change the kernel,
+Make sure the marker file is gone, and `unlock <dest>` if you locked the
+device. Do not reboot, change the kernel,
 partitions or boot loader unless the user asked for it.
 
 When the user is done, warn them that their key gives root SSH access: they
