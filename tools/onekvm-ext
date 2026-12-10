@@ -41,6 +41,20 @@ UNSIGNED_MARKER = "/run/onekvm/allow-unsigned-extension-packages"
 LOCAL_LOCK = "kas/components-local.lock"
 LAYER_SERIES = "wrynose"
 
+# Keep in sync with the extension host's IPK policy and distro package QA.
+PLATFORM_DEPENDENCIES = frozenset("""
+ca-certificates cloudflared ddns-go easytier frpc kmod libcrypto3 libcurl4
+libgcc1 libjpeg62 libjson-c5 libmosquitto1 libsqlite3-0 libssl3 libstdc++6
+libsystemd0 musl netbird newt npc onekvm-core onekvm-ddns-go-storage-transaction
+onekvm-extension-dedicated-account onekvm-extension-dedicated-ipc
+onekvm-extension-graceful-stop onekvm-extension-host onekvm-extension-npu-runtime
+onekvm-extension-runtime-image onekvm-extension-storage-continuous-write
+onekvm-extension-storage-runtime-write onekvm-extension-storage-transaction-write
+onekvm-plugin-manager onekvm-samba-runtime onekvm-ui rathole tailscale vnt
+wireguard-tools zerotier-one
+""".split())
+MAINTAINER_SCRIPTS = {"preinst", "postinst", "prerm", "postrm"}
+
 
 # Extension and page descriptions (English, Simplified, Traditional Chinese),
 # by whether the extension has a screen App.
@@ -497,6 +511,11 @@ def command_check(options: argparse.Namespace) -> None:
     license_file = directory / "LICENSE"
     for recipe in found:
         text = recipe.read_text()
+        if re.search(r"^\s*(?:python\s+)?pkg_(?:preinst|postinst|prerm|postrm)\b", text, re.M):
+            problems.append(f"{recipe.name}: package maintainer scripts are forbidden")
+        if recipe.name.startswith("onekvm-samba-runtime_") and re.search(
+                r"^\s*inherit\b.*\b(?:systemd|useradd)\b", text, re.M):
+            problems.append(f"{recipe.name}: image Samba runtime may not generate maintainer scripts")
         match = re.search(r'LIC_FILES_CHKSUM = "file://LICENSE;md5=([0-9a-f]{32})"', text)
         if match and license_file.is_file() and hashlib.md5(license_file.read_bytes()).hexdigest() != match.group(1):
             problems.append(f"{recipe.name}: LIC_FILES_CHKSUM does not match LICENSE")
@@ -504,6 +523,11 @@ def command_check(options: argparse.Namespace) -> None:
             problems.append(f"{recipe.name}: let the Makefile or CMake project install the payload")
         if web_build and not re.search(r"^inherit\b.*\bonekvm-web\b", text, re.M):
             problems.append(f"{recipe.name}: inherit onekvm-web and call onekvm_web_build to build the page")
+    for package in options.package or []:
+        try:
+            validate_package(Path(package), manifest["id"])
+        except (KeyError, OSError, ValueError, tarfile.TarError) as error:
+            problems.append(f"{package}: {error}")
     if not (directory / "oe-recipes/conf/layer.conf").is_file():
         problems.append("oe-recipes/conf/layer.conf is missing")
     for problem in problems:
@@ -1283,6 +1307,47 @@ def ar_members(data: bytes) -> dict[str, bytes]:
     return members
 
 
+def validate_package(path: Path, extension_id: str) -> None:
+    members = ar_members(path.read_bytes())
+    if members.get("debian-binary") != b"2.0\n" or "data.tar.gz" not in members:
+        raise ValueError("extension IPK must use gzip control and data archives")
+    with tarfile.open(fileobj=io.BytesIO(members["control.tar.gz"]), mode="r:gz") as control:
+        entry = None
+        for name in control.getnames():
+            basename = Path(name).name
+            if basename in MAINTAINER_SCRIPTS:
+                raise ValueError(f"package maintenance script {basename} is forbidden")
+            if basename == "control":
+                entry = control.extractfile(name)
+        if entry is None:
+            raise ValueError("package control file is missing")
+        fields = {}
+        for line in entry.read().decode().splitlines():
+            key, separator, value = line.partition(":")
+            if separator and not line[0].isspace():
+                fields[key] = value.strip()
+            elif line[:1].isspace() and fields:
+                key = next(reversed(fields))
+                fields[key] += " " + line.strip()
+    if fields["Package"] == "onekvm-samba-runtime" and extension_id == "samba":
+        raise ValueError("Samba runtime belongs to the system image")
+    if fields["Package"] != f"onekvm-extension-{extension_id}":
+        raise ValueError("package name does not match the extension")
+    seen = set()
+    for dependency in fields.get("Depends", "").split(","):
+        if not dependency.strip():
+            continue
+        match = re.fullmatch(r"([a-z0-9][a-z0-9+.-]*)(?: \((?:=|>=|<=|>|<) \S+\))?", dependency.strip())
+        if match is None:
+            raise ValueError(f"invalid dependency {dependency.strip()!r}")
+        name = match[1]
+        if name in seen:
+            raise ValueError(f"extension package repeats dependency {name!r}")
+        seen.add(name)
+        if name not in PLATFORM_DEPENDENCIES and not name.startswith("onekvm-kernel-module-"):
+            raise ValueError(f"extension package has unsupported dependency {name!r}")
+
+
 def package_identity(path: Path) -> tuple[str, str]:
     """Return (package, version) of an IPK, or the root package of an IPKS."""
     data = path.read_bytes()
@@ -1648,6 +1713,7 @@ def main() -> None:
     check.add_argument("--arch", default="aarch64", help="value for @ARCH@ (default: aarch64)")
     check.add_argument("--version", default="0.1.0", help="value for @VERSION@ (default: 0.1.0)")
     check.add_argument("--payload-root", help="also check a staged install tree")
+    check.add_argument("--package", action="append", help="also check a built standalone extension IPK")
     check.set_defaults(handler=command_check)
 
     register = commands.add_parser("register", help="add the extension to onekvm-distro's local component lock")
