@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""Signing with onekvm-ext and the checks deploy runs on the device.
+
+The device scripts run here with the local sh and gpg, a temporary directory
+in place of /data/onekvm-devkit and a stand-in for onekvm-extension.
+"""
+import importlib.machinery
+import importlib.util
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+TOOL = ROOT / "tools/onekvm-ext"
+
+
+def load_tool():
+    loader = importlib.machinery.SourceFileLoader("onekvm_ext_signing", str(TOOL))
+    spec = importlib.util.spec_from_loader("onekvm_ext_signing", loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
+
+
+@unittest.skipIf(shutil.which("gpg") is None, "needs GnuPG")
+class SigningTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory(prefix="onekvm-ext-sign-")
+        self.addCleanup(temp.cleanup)
+        self.directory = Path(temp.name)
+        self.tool = load_tool()
+        self.device = self.directory / "device"
+        self.marker = self.directory / "allow-unsigned"
+        self.calls = self.directory / "calls"
+        bin_dir = self.directory / "bin"
+        bin_dir.mkdir()
+        fake = bin_dir / "onekvm-extension"
+        fake.write_text('#!/bin/sh\necho "$*" >>"$CALLS"\n'
+                        'if [ "$1" = install-local ]; then [ -e "$MARKER" ] && cat >"$CALLS.package"; fi\n')
+        fake.chmod(0o755)
+        self.env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}",
+                    "CALLS": str(self.calls), "MARKER": str(self.marker)}
+        self.use_home("developer")
+
+    def use_home(self, name):
+        home = self.directory / name
+        os.environ["ONEKVM_EXT_HOME"] = str(home)
+        self.addCleanup(os.environ.pop, "ONEKVM_EXT_HOME", None)
+        self.addCleanup(subprocess.run, ["gpgconf", "--homedir", str(home / "gnupg"), "--kill", "all"],
+                        capture_output=True, check=False)
+
+    def device_run(self, script, data):
+        return subprocess.run(["sh", "-c", script], input=data, env=self.env, capture_output=True, check=False)
+
+    def trust(self):
+        fingerprint = self.tool.signing_key()
+        result = self.device_run(self.tool.keys_script("import", str(self.device)),
+                                 self.tool.gpg("--armor", "--export", fingerprint))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(fingerprint, result.stdout.decode())
+        return fingerprint
+
+    def deploy(self, package, signature):
+        script = self.tool.deploy_script("notes", True, signature.read_text(), str(self.device), str(self.marker))
+        return self.device_run(script, package.read_bytes())
+
+    def package(self, content=b"package"):
+        package = self.directory / "onekvm-extension-notes_0.1.0-r0_all.ipk"
+        package.write_bytes(content)
+        return package, self.tool.sign_file(package)
+
+    def test_device_installs_a_package_signed_by_a_trusted_key(self):
+        fingerprint = self.trust()
+        package, signature = self.package()
+        result = self.deploy(package, signature)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"Signed by {fingerprint}", result.stdout.decode())
+        self.assertEqual(self.calls.read_text().splitlines(),
+                         ["install-local --enable-after-install=true", "status notes"])
+        self.assertEqual(Path(f"{self.calls}.package").read_bytes(), b"package")
+        self.assertFalse(self.marker.exists())
+        self.assertEqual([path.name for path in self.device.iterdir()], ["trusted.kbx"])
+
+    def test_device_refuses_changed_packages_and_other_keys(self):
+        self.trust()
+        package, signature = self.package()
+        package.write_bytes(b"changed")
+        self.assertEqual(self.deploy(package, signature).returncode, self.tool.UNTRUSTED_SIGNATURE)
+        self.use_home("someone-else")
+        package, signature = self.package()
+        self.assertEqual(self.deploy(package, signature).returncode, self.tool.UNTRUSTED_SIGNATURE)
+        self.assertFalse(self.calls.exists())
+        self.assertFalse(self.marker.exists())
+
+    def test_device_without_keys_and_removed_keys(self):
+        package, signature = self.package()
+        self.assertEqual(self.deploy(package, signature).returncode, self.tool.NO_TRUSTED_KEY)
+        fingerprint = self.trust()
+        result = self.device_run(self.tool.keys_script(fingerprint, str(self.device)), b"")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("trusts no onekvm-ext signing key", result.stdout.decode())
+        self.assertFalse(self.device.exists())
+        self.assertEqual(self.deploy(package, signature).returncode, self.tool.NO_TRUSTED_KEY)
+        self.assertFalse(self.calls.exists())
+
+    def test_device_with_an_empty_keyring_trusts_no_key(self):
+        fingerprint = self.trust()
+        home = self.directory / "device-gnupg"
+        home.mkdir(mode=0o700)
+        subprocess.run(["gpg", "--homedir", home, "--batch", "--yes", "--no-autostart", "--no-default-keyring",
+                        "--keyring", self.device / "trusted.kbx", "--delete-keys", fingerprint],
+                       capture_output=True, check=True)
+        package, signature = self.package()
+        self.assertEqual(self.deploy(package, signature).returncode, self.tool.NO_TRUSTED_KEY)
+        self.assertFalse(self.calls.exists())
+
+    def test_pack_signs_its_package(self):
+        target = self.directory / "onekvm-extension-notes"
+        result = subprocess.run([TOOL, "new", target, "--no-git"], capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        result = subprocess.run([TOOL, "pack", target], capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Created signing key", result.stderr)
+        package = Path(result.stdout.strip())
+        signature = package.with_name(package.name + ".asc")
+        self.assertTrue(signature.read_text().startswith("-----BEGIN PGP SIGNATURE-----"))
+        self.trust()
+        self.assertEqual(self.deploy(package, signature).returncode, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

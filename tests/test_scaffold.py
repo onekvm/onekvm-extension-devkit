@@ -44,6 +44,11 @@ class ScaffoldTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory(prefix="onekvm-ext-test-")
         self.addCleanup(self.temp.cleanup)
         self.directory = Path(self.temp.name)
+        # pack signs its packages: keep the test key out of the user's home.
+        os.environ["ONEKVM_EXT_HOME"] = str(self.directory / "keys")
+        self.addCleanup(os.environ.pop, "ONEKVM_EXT_HOME", None)
+        self.addCleanup(subprocess.run, ["gpgconf", "--homedir", str(self.directory / "keys/gnupg"), "--kill", "all"],
+                        capture_output=True, check=False)
 
     def new(self, name, *options):
         target = self.directory / name
@@ -329,6 +334,64 @@ class ScaffoldTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("native programs", result.stderr)
         self.assertFalse((self.directory / "out").exists())
+
+    def fake_npm(self):
+        """An npm that builds web/dist/page.js from web/src/main.js without downloading anything."""
+        bin_dir = self.directory / "fake-npm"
+        bin_dir.mkdir(exist_ok=True)
+        npm = bin_dir / "npm"
+        npm.write_text('#!/bin/sh\necho "$*" >>"$NPM_CALLS"\n'
+                       'case "$1" in\n'
+                       '  ci) mkdir -p node_modules && : >node_modules/.package-lock.json ;;\n'
+                       '  run) mkdir -p web/dist && cp web/src/main.js web/dist/page.js ;;\n'
+                       'esac\n')
+        npm.chmod(0o755)
+        calls = self.directory / "npm-calls"
+        return {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "NPM_CALLS": str(calls)}, calls
+
+    def test_vite_page_is_built_by_make_install(self):
+        target = self.new("onekvm-extension-panel", "--vite")
+        self.check(target)
+        self.assertFalse((target / "web/page.js").exists())
+        for name in ("package.json", "package-lock.json", "vite.config.js", "web/src/main.js",
+                     "web/src/Page.vue", "web/src/page.css"):
+            self.assertTrue((target / name).is_file(), name)
+        lock = json.loads((target / "package-lock.json").read_text())
+        self.assertEqual(lock["name"], "onekvm-extension-panel")
+        self.assertTrue(all(entry["resolved"].startswith("https://registry.npmjs.org/")
+                            for path, entry in lock["packages"].items() if path))
+        self.assertIn("/node_modules/", (target / ".gitignore").read_text())
+        recipe = next((target / "oe-recipes").glob("recipes-*/*/*.bb")).read_text()
+        self.assertIn("inherit onekvm-extension onekvm-web", recipe)
+        self.assertIn("onekvm_web_build", recipe)
+        self.assertIn("WEB_DIST=${ONEKVM_WEB_BUILD_DIR}/web/dist", recipe)
+        self.assertIn("window.OneKVMPluginUI.v1.register('panel'", (target / "web/src/main.js").read_text())
+        # The recipe builds the page itself and passes its output directory.
+        built = self.directory / "web-build"
+        built.mkdir()
+        (built / "page.js").write_text("built by the recipe")
+        root, _ = self.stage(target, f"WEB_DIST={built}")
+        self.assertEqual((root / "web/page.js").read_text(), "built by the recipe")
+        # pack runs make install, which builds the page with npm.
+        env, calls = self.fake_npm()
+        result = run(TOOL, "pack", target, "-o", self.directory / "out", "--release", env=env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(calls.read_text().splitlines(), ["ci --no-audit --no-fund", "run build:web"])
+        tool = load_tool()
+        members = tool.ar_members(Path(result.stdout.strip()).read_bytes())
+        with tarfile.open(fileobj=io.BytesIO(members["data.tar.gz"])) as archive:
+            page = archive.extractfile("./data/onekvm/apps/panel/0.1.0/web/page.js").read().decode()
+        self.assertIn("register('panel'", page)
+
+    def test_check_wants_a_lockfile_and_the_web_class(self):
+        target = self.new("onekvm-extension-panel", "--vite")
+        (target / "package-lock.json").unlink()
+        recipe = next((target / "oe-recipes").glob("recipes-*/*/*.bb"))
+        recipe.write_text(recipe.read_text().replace(" onekvm-web", ""))
+        result = run(TOOL, "check", target)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("needs a committed package-lock.json", result.stderr)
+        self.assertIn("inherit onekvm-web", result.stderr)
 
     def test_pack_adds_the_dependencies_the_host_requires(self):
         tool = load_tool()

@@ -1,0 +1,9 @@
+/* SPDX-License-Identifier: MIT */
+/* Styles apply to the whole web UI while the page is open: keep the ext-__ID__- prefix. */
+.ext-__ID__-page { display: grid; gap: 14px; max-width: 420px; }
+.ext-__ID__-page p { margin: 0; }
+.ext-__ID__-count { display: flex; align-items: baseline; gap: 12px; }
+.ext-__ID__-count strong { font-size: 32px; font-variant-numeric: tabular-nums; }
+.ext-__ID__-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.ext-__ID__-row { display: grid; gap: 7px; }
+.ext-__ID__-row > span { font-size: 13px; font-weight: 600; }

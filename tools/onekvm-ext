@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Create, build-register, deploy and debug OneKVM extensions.
+"""Create, build-register, sign, deploy and debug OneKVM extensions.
 
-Only the Python 3 standard library is required. Device commands use the
-system `ssh` client and need root access to the device.
+Only the Python 3 standard library is required. Signing uses GnuPG (`gpg`);
+device commands use the system `ssh` client and need root access to the device.
 """
 
 from __future__ import annotations
@@ -18,6 +18,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import struct
 import subprocess
 import sys
@@ -173,6 +174,11 @@ def build_makefile(options: argparse.Namespace) -> str:
         "DESTDIR ?=",
         "BUILD_DIR ?= build",
     ]
+    if options.vite:
+        lines += [
+            "# Built page; the OE recipe builds it with onekvm-web and passes its own directory.",
+            "WEB_DIST ?= web/dist",
+        ]
     if options.screen_app:
         lines += [
             "# Compiled screen App; the onekvm-screen-app OE class passes its own directory.",
@@ -197,10 +203,11 @@ def build_makefile(options: argparse.Namespace) -> str:
     else:
         lines += ["all:", ""]
         program = f"bin/{ident}"
+    page = "$(WEB_DIST)/page.js" if options.vite else "web/page.js"
     lines += [
-        "install: all",
+        "install: all" + (f" {page}" if options.vite else ""),
         f"\tinstall -Dm0755 {program} $(DESTDIR)$(PREFIX)/bin/{ident}",
-        "\tinstall -Dm0644 web/page.js $(DESTDIR)$(PREFIX)/web/page.js",
+        f"\tinstall -Dm0644 {page} $(DESTDIR)$(PREFIX)/web/page.js",
     ]
     if options.screen_app:
         for name in ("main.vue-vapor.js", "main.vue-vapor.pak", "icon.bin"):
@@ -210,15 +217,30 @@ def build_makefile(options: argparse.Namespace) -> str:
         "\t\tmanifest.json.in >$(DESTDIR)$(PREFIX)/manifest.json",
         "\tchmod 0644 $(DESTDIR)$(PREFIX)/manifest.json",
         "",
+    ]
+    if options.vite:
+        lines += [
+            "# Build the page with Node.js and npm when its sources change.",
+            "node_modules/.package-lock.json: package.json package-lock.json",
+            "\tnpm ci --no-audit --no-fund",
+            "",
+            "web/dist/page.js: node_modules/.package-lock.json vite.config.js $(shell find web/src -type f)",
+            "\tnpm run build:web",
+            "",
+        ]
+    lines += [
         "clean:",
-        "\t$(RM) -r $(BUILD_DIR)" + (" screen-app/dist" if options.screen_app else ""),
+        "\t$(RM) -r $(BUILD_DIR)" + (" web/dist" if options.vite else "") + (" screen-app/dist" if options.screen_app else ""),
         "",
     ]
     return "\n".join(lines)
 
 
 def build_recipe(options: argparse.Namespace, license_md5: str, repository: str) -> str:
-    inherit = "onekvm-extension onekvm-screen-app" if options.screen_app else "onekvm-extension"
+    inherit = "onekvm-extension" + (" onekvm-web" if options.vite else "") + (" onekvm-screen-app" if options.screen_app else "")
+    web_build = "    onekvm_web_build\n" if options.vite else ""
+    web_dist = " WEB_DIST=${ONEKVM_WEB_BUILD_DIR}/web/dist" if options.vite else ""
+    web_note = "\n# onekvm_web_build builds the page from package-lock.json in a copy of the sources." if options.vite else ""
     homepage = f'HOMEPAGE = "{options.homepage}"\n' if options.homepage else ""
     return f'''SUMMARY = "{options.name} OneKVM extension"
 {homepage}LICENSE = "MIT"
@@ -238,13 +260,13 @@ ONEKVM_EXTENSION_API_VERSION = "2"
 
 do_configure[noexec] = "1"
 
-# The extension Makefile owns the build and the install layout.
+# The extension Makefile owns the build and the install layout.{web_note}
 do_compile() {{
-    oe_runmake -C ${{S}} BUILD_DIR=${{B}}/build
+{web_build}    oe_runmake -C ${{S}} BUILD_DIR=${{B}}/build
 }}
 
 do_install() {{
-    oe_runmake -C ${{S}} install BUILD_DIR=${{B}}/build \\
+    oe_runmake -C ${{S}} install BUILD_DIR=${{B}}/build{web_dist} \\
         DESTDIR=${{D}} PREFIX=${{ONEKVM_EXTENSION_ROOT}} \\
         VERSION=${{PV}} ARCH=${{TARGET_ARCH}}
 }}
@@ -270,8 +292,14 @@ def build_readme(options: argparse.Namespace, repository: str) -> str:
         "| `manifest.json.in` | Extension manifest; the build fills in `@VERSION@` and `@ARCH@` |",
         "| `Makefile` | Build and install rules used by the OE recipe |",
         f"| `{'src/main.c' if options.backend == 'c' else 'bin/' + options.id}` | Command methods `status`, `increment` and `reset` |",
-        "| `web/page.js` | Settings page (Vue, host runtime) |",
     ]
+    if options.vite:
+        layout += [
+            "| `web/src/` | Settings page: Vue single-file components, built into `web/dist/page.js` |",
+            "| `package.json`, `vite.config.js` | Page build with Vite; Vue and Naive UI come from the OneKVM web UI |",
+        ]
+    else:
+        layout.append("| `web/page.js` | Settings page: Vue from the OneKVM web UI, no build step |")
     if screen:
         layout.append("| `screen-app/` | App for the device screen (PocketJS + `@onekvm/screen-ui`) |")
     layout.append("| `oe-recipes/` | OpenEmbedded layer with the package recipe |")
@@ -283,7 +311,8 @@ def build_readme(options: argparse.Namespace, repository: str) -> str:
     if options.backend == "sh" and not screen:
         build_intro = (
             "\nThis extension has no compiled code, so one package installs on every OneKVM\n"
-            "machine. Build it without the OneKVM build environment:\n\n"
+            "machine. Build it without the OneKVM build environment"
+            + (" (building the page needs\nNode.js 20 or newer and npm)" if options.vite else "") + ":\n\n"
             "```sh\n../onekvm-extension-devkit/tools/onekvm-ext pack .\n```\n\n"
             "The command prints the path of the IPK in `build/`. Once you add native code\n"
             "or a screen App, build with `onekvm-distro` instead.\n")
@@ -315,6 +344,7 @@ ONEKVM_DEBUG_WORKTREES={repository} make ONEKVM_MACHINE=<machine> build extensio
 ## Try it on your device
 
 ```sh
+../onekvm-extension-devkit/tools/onekvm-ext trust root@<device IP>    # once per device
 ../onekvm-extension-devkit/tools/onekvm-ext deploy root@<device IP> <path to the IPK>
 ../onekvm-extension-devkit/tools/onekvm-ext invoke root@<device IP> {options.id} increment
 ../onekvm-extension-devkit/tools/onekvm-ext logs root@<device IP> {options.id}
@@ -366,10 +396,11 @@ def command_new(options: argparse.Namespace) -> None:
     files["manifest.json.in"] = (json.dumps(build_manifest(options), ensure_ascii=False, indent=2) + "\n").encode()
     files["Makefile"] = build_makefile(options).encode()
     files["README.md"] = build_readme(options, repository).encode()
-    ignored = ["/build/", "/manifest.json"] + (["/screen-app/dist/"] if options.screen_app else [])
+    ignored = (["/build/", "/manifest.json"] + (["/node_modules/", "/web/dist/"] if options.vite else [])
+               + (["/screen-app/dist/"] if options.screen_app else []))
     files[".gitignore"] = ("\n".join(ignored) + "\n").encode()
     # Template directory -> destination inside the new repository.
-    parts = {f"backend-{options.backend}": ".", "web": "web"}
+    parts = {f"backend-{options.backend}": ".", **({"web-vite": "."} if options.vite else {"web": "web"})}
     if options.screen_app:
         parts["screen-app"] = "screen-app"
     for part, destination in parts.items():
@@ -455,6 +486,9 @@ def command_check(options: argparse.Namespace) -> None:
     found = recipes(directory)
     if not found:
         problems.append("no recipe in oe-recipes/recipes-*/*/*.bb")
+    web_build = (directory / "package.json").is_file()
+    if web_build and not any((directory / name).is_file() for name in ("package-lock.json", "pnpm-lock.yaml")):
+        problems.append("package.json needs a committed package-lock.json or pnpm-lock.yaml")
     license_file = directory / "LICENSE"
     for recipe in found:
         text = recipe.read_text()
@@ -463,6 +497,8 @@ def command_check(options: argparse.Namespace) -> None:
             problems.append(f"{recipe.name}: LIC_FILES_CHKSUM does not match LICENSE")
         if re.search(r"^\s*do_install\(\)", text, re.M) and "oe_runmake" not in text and "cmake" not in text:
             problems.append(f"{recipe.name}: let the Makefile or CMake project install the payload")
+        if web_build and not re.search(r"^inherit\b.*\bonekvm-web\b", text, re.M):
+            problems.append(f"{recipe.name}: inherit onekvm-web and call onekvm_web_build to build the page")
     if not (directory / "oe-recipes/conf/layer.conf").is_file():
         problems.append("oe-recipes/conf/layer.conf is missing")
     for problem in problems:
@@ -672,6 +708,8 @@ def command_pack(options: argparse.Namespace) -> None:
     version = options.version or makefile_version(directory)
     if not version:
         fail("set VERSION ?= in the Makefile or pass --version")
+    if (directory / "package.json").is_file() and shutil.which("npm") is None:
+        fail("this extension builds its web page with npm; install Node.js 20 or newer")
     prefix = f"data/onekvm/apps/{ident}/{version}"
     output = Path(options.output).resolve() if options.output else directory / "build"
     with tempfile.TemporaryDirectory(prefix="onekvm-ext-pack-") as temporary:
@@ -735,7 +773,174 @@ def command_pack(options: argparse.Namespace) -> None:
                 stream.write(package)
         except FileExistsError:
             fail(f"{target} already exists; run pack again")
+    sign_file(target)
     print(target)
+
+
+# ---------------------------------------------------------------- signing
+
+# Keys a device trusts for `deploy`. Only this tool reads them: the system and
+# its package sources keep their own keys.
+DEVICE_DIR = "/data/onekvm-devkit"
+KEY_UID = "OneKVM extension developer"
+# The device's gpg, run as the extension host runs it: no agent, no key servers.
+DEVICE_GPG = ("gpg --no-options --batch --no-tty --no-autostart --no-auto-key-retrieve "
+              "--lock-never --trust-model always")
+# Exit codes of the device scripts.
+NO_TRUSTED_KEY = 93
+UNTRUSTED_SIGNATURE = 94
+
+
+def key_home() -> Path:
+    if os.environ.get("ONEKVM_EXT_HOME"):
+        return Path(os.environ["ONEKVM_EXT_HOME"]) / "gnupg"
+    data = os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share"
+    return Path(data) / "onekvm-ext/gnupg"
+
+
+def gpg(*arguments: str) -> bytes:
+    if shutil.which("gpg") is None:
+        fail("signing packages needs GnuPG; install gpg")
+    home = key_home()
+    home.mkdir(mode=0o700, parents=True, exist_ok=True)
+    result = subprocess.run(["gpg", "--homedir", str(home), "--batch", "--no-tty", *arguments],
+                            capture_output=True)
+    if result.returncode != 0:
+        fail(f"gpg failed: {result.stderr.decode(errors='replace').strip()}")
+    return result.stdout
+
+
+def signing_key() -> str:
+    """Fingerprint of the developer signing key, created on first use."""
+    def find() -> str | None:
+        lines = gpg("--with-colons", "--list-secret-keys").decode().splitlines()
+        for line, following in zip(lines, lines[1:]):
+            if line.startswith("sec:") and following.startswith("fpr:"):
+                return following.split(":")[9]
+        return None
+
+    fingerprint = find()
+    if fingerprint is None:
+        gpg("--pinentry-mode", "loopback", "--passphrase", "",
+            "--quick-generate-key", KEY_UID, "ed25519", "sign", "never")
+        fingerprint = find()
+        if fingerprint is None:
+            fail(f"could not create a signing key in {key_home()}")
+        print(f"Created signing key {fingerprint} in {key_home()}", file=sys.stderr)
+    return fingerprint
+
+
+def sign_file(path: Path) -> Path:
+    signature = path.with_name(path.name + ".asc")
+    gpg("--yes", "--local-user", signing_key(), "--digest-algo", "SHA256", "--armor",
+        "--output", str(signature), "--detach-sign", str(path))
+    return signature
+
+
+def list_keys_script(home: str, keyring: str) -> str:
+    return (f'{DEVICE_GPG} --homedir {home} --no-default-keyring --keyring {keyring} --with-colons --list-keys'
+            " | awk -F: '$1 == \"pub\" {p = 1; next} $1 == \"fpr\" && p {f = $10; p = 0; next}"
+            " $1 == \"uid\" && f {print f \"  \" $10; f = \"\"}'")
+
+
+def has_keys_script(home: str, keyring: str) -> str:
+    """Command that succeeds if the keyring holds a key; gpg leaves an empty keyring behind."""
+    return (f"{DEVICE_GPG} --homedir {home} --no-default-keyring --keyring {keyring} --with-colons --list-keys"
+            " 2>/dev/null | grep -q '^pub:'")
+
+
+def keys_script(action: str, directory: str = DEVICE_DIR) -> str:
+    """Shell script that imports a key from stdin, deletes one, or lists them."""
+    folder = shlex.quote(directory)
+    keyring = f"{folder}/trusted.kbx"
+    lines = ["set -e", "umask 077"]
+    if action == "import":
+        lines += [f"mkdir -p {folder}", f"chmod 0700 {folder}"]
+    else:
+        lines.append(f"[ -s {keyring} ] || {{ echo 'This device trusts no onekvm-ext signing key'; exit 0; }}")
+    lines += [f"home=$(mktemp -d {folder}/gnupg.XXXXXX)", "trap 'rm -rf \"$home\"' EXIT"]
+    if action == "import":
+        lines += ['cat >"$home/key.asc"',
+                  f'{DEVICE_GPG} --quiet --homedir "$home" --no-default-keyring --keyring {keyring}'
+                  ' --import-options import-minimal --import "$home/key.asc"']
+    elif action != "list":
+        lines.append(f'{DEVICE_GPG} --yes --homedir "$home" --no-default-keyring --keyring {keyring}'
+                     f" --delete-keys {shlex.quote(action)}")
+    if action != "list":
+        lines.append(f"rm -f {keyring}~")  # gpg's backup copy
+    if action not in ("import", "list"):
+        # Removing the last key removes the directory, as untrust without a fingerprint does.
+        lines.append(has_keys_script('"$home"', keyring)
+                     + f" || {{ rm -rf {folder}; echo 'This device trusts no onekvm-ext signing key'; exit 0; }}")
+    lines += ["echo 'Keys this device trusts for onekvm-ext deploy:'",
+              list_keys_script('"$home"', keyring)]
+    return "\n".join(lines) + "\n"
+
+
+def deploy_script(ident: str, enable: bool, signature: str, directory: str = DEVICE_DIR,
+                  marker: str = UNSIGNED_MARKER) -> str:
+    """Shell script that installs the package on stdin if a trusted key signed it."""
+    folder = shlex.quote(directory)
+    keyring = f"{folder}/trusted.kbx"
+    flag = "true" if enable else "false"
+    return f"""set -e
+umask 077
+[ -s {keyring} ] || exit {NO_TRUSTED_KEY}
+work=$(mktemp -d {folder}/deploy.XXXXXX)
+created=
+trap 'rm -rf "$work"; [ -z "$created" ] || rm -f {shlex.quote(marker)}' EXIT
+cat >"$work/package"
+printf '%s' {shlex.quote(signature)} >"$work/package.asc"
+mkdir "$work/gnupg"
+{has_keys_script('"$work/gnupg"', keyring)} || exit {NO_TRUSTED_KEY}
+status=$({DEVICE_GPG} --status-fd 1 --homedir "$work/gnupg" --no-default-keyring --keyring {keyring} \\
+  --verify "$work/package.asc" "$work/package" 2>/dev/null) || true
+# One valid signature over the exact bytes (class 00) and nothing bad.
+signer=$(printf '%s\\n' "$status" | awk '$1 == "[GNUPG:]" && $2 == "VALIDSIG" && $11 == "00" {{n++; f = ($12 != "" ? $12 : $3)}} END {{if (n == 1) print f}}')
+if [ -z "$signer" ] || printf '%s\\n' "$status" | grep -Eq '^\\[GNUPG:\\] (BADSIG|ERRSIG|NO_PUBKEY|EXPSIG|EXPKEYSIG|REVKEYSIG)'; then
+  exit {UNTRUSTED_SIGNATURE}
+fi
+echo "Signed by $signer"
+# The host installs only packages signed with the image's keys. Allow this one,
+# and keep a marker an administrator created for other uploads.
+if [ ! -e {shlex.quote(marker)} ]; then install -m 0600 /dev/null {shlex.quote(marker)}; created=1; fi
+onekvm-extension install-local --enable-after-install={flag} <"$work/package"
+onekvm-extension status {shlex.quote(ident)}
+"""
+
+
+def command_key(options: argparse.Namespace) -> None:
+    fingerprint = signing_key()
+    sys.stdout.buffer.write(gpg("--armor", "--export", fingerprint))
+    print(f"Fingerprint {fingerprint}", file=sys.stderr)
+
+
+def command_sign(options: argparse.Namespace) -> None:
+    for name in options.files:
+        path = Path(name)
+        if not path.is_file():
+            fail(f"{path} not found")
+        print(sign_file(path))
+
+
+def command_trust(options: argparse.Namespace) -> None:
+    if options.list:
+        run_remote(options, keys_script("list"))
+        return
+    key = Path(options.key).read_bytes() if options.key else gpg("--armor", "--export", signing_key())
+    text = key.decode(errors="replace")
+    if "-----BEGIN PGP PUBLIC KEY BLOCK-----" not in text or "PRIVATE KEY" in text:
+        fail("give an ASCII-armored OpenPGP public key, such as the output of onekvm-ext key")
+    run_remote(options, keys_script("import"), data=key)
+
+
+def command_untrust(options: argparse.Namespace) -> None:
+    if options.fingerprint is None:
+        run_remote(options, f"rm -rf {shlex.quote(DEVICE_DIR)}; echo 'This device trusts no onekvm-ext signing key'")
+        return
+    if not re.fullmatch(r"[0-9A-Fa-f]{40}|[0-9A-Fa-f]{64}", options.fingerprint):
+        fail("give the full key fingerprint, as onekvm-ext trust --list shows it")
+    run_remote(options, keys_script(options.fingerprint.upper()))
 
 
 # ---------------------------------------------------------------- device
@@ -752,8 +957,9 @@ def ssh_command(options: argparse.Namespace, remote: str, tty: bool = False) -> 
     return command + [options.host, remote]
 
 
-def run_remote(options: argparse.Namespace, remote: str, *, stdin=None, tty: bool = False, check: bool = True) -> int:
-    result = subprocess.run(ssh_command(options, remote, tty), stdin=stdin)
+def run_remote(options: argparse.Namespace, remote: str, *, stdin=None, data: bytes | None = None,
+               tty: bool = False, check: bool = True) -> int:
+    result = subprocess.run(ssh_command(options, remote, tty), stdin=stdin, input=data)
     if check and result.returncode != 0:
         sys.exit(result.returncode)
     return result.returncode
@@ -808,20 +1014,30 @@ def command_deploy(options: argparse.Namespace) -> None:
     if not name.startswith("onekvm-extension-"):
         fail(f"{name} is not an extension package")
     ident = name[len("onekvm-extension-"):]
-    enable = "true" if options.enable else "false"
-    marker = shlex.quote(UNSIGNED_MARKER)
-    # The marker lets the device accept an unsigned development package and is
-    # removed again whether or not the installation succeeds.
-    install = (f"onekvm-extension install-local --enable-after-install={enable}; "
-               f"onekvm-extension status {shlex.quote(ident)}")
-    remote = f"set -e; {install}"
-    if options.unsigned:
-        # Keep a marker that an administrator created for other uploads.
-        remote = (f"set -e; created=; trap '[ -z \"$created\" ] || rm -f {marker}' EXIT; "
-                  f"if [ ! -e {marker} ]; then install -m 0600 /dev/null {marker}; created=1; fi; {install}")
+    if options.release_bundle:
+        # Signed with the image's keys: the host checks it by itself.
+        enable = "true" if options.enable else "false"
+        remote = (f"set -e; onekvm-extension install-local --enable-after-install={enable}; "
+                  f"onekvm-extension status {shlex.quote(ident)}")
+    else:
+        signature = package.with_name(package.name + ".asc")
+        if not signature.is_file():
+            signature = sign_file(package)
+            print(f"Signed {package.name}", file=sys.stderr)
+        text = signature.read_text(errors="replace")
+        if not text.startswith("-----BEGIN PGP SIGNATURE-----"):
+            fail(f"{signature} is not an ASCII-armored signature")
+        remote = deploy_script(ident, options.enable, text)
     print(f"Installing {name} {version} on {options.host}")
     with package.open("rb") as stream:
-        run_remote(options, remote, stdin=stream)
+        code = run_remote(options, remote, stdin=stream, check=False)
+    if code == NO_TRUSTED_KEY:
+        fail(f"the device trusts no signing key yet; register yours first: onekvm-ext trust {options.host}")
+    if code == UNTRUSTED_SIGNATURE:
+        fail(f"the device does not trust the key that signed {package.name}; register it with "
+             f"onekvm-ext trust {options.host} [public key file]")
+    if code != 0:
+        sys.exit(code)
 
 
 def command_status(options: argparse.Namespace) -> None:
@@ -911,6 +1127,8 @@ def main() -> None:
     new.add_argument("--name-zh", help="Simplified Chinese display name")
     new.add_argument("--name-zh-tw", help="Traditional Chinese display name")
     new.add_argument("--backend", choices=("sh", "c"), default="sh", help="method implementation (default: sh)")
+    new.add_argument("--vite", action="store_true",
+                     help="write the web page as Vue single-file components built with Vite (needs Node.js and npm)")
     new.add_argument("--screen-app", action="store_true", help="add an App for devices with a screen")
     new.add_argument("--author", help="author shown in the manifest and LICENSE")
     new.add_argument("--homepage", help="project URL shown in the manifest")
@@ -941,12 +1159,30 @@ def main() -> None:
                       help="use the plain version; by default each package gets a newer development version")
     pack.set_defaults(handler=command_pack)
 
-    deploy = commands.add_parser("deploy", help="install an IPK or IPKS on a device")
+    key = commands.add_parser("key", help="print your package signing public key, creating the key on first use")
+    key.set_defaults(handler=command_key)
+
+    sign = commands.add_parser("sign", help="sign packages, such as IPKs built with onekvm-distro")
+    sign.add_argument("files", nargs="+")
+    sign.set_defaults(handler=command_sign)
+
+    trust = commands.add_parser("trust", help="let a device install packages signed with your key or another public key")
+    add_device_arguments(trust)
+    trust.add_argument("key", nargs="?", help="public key file (default: your signing key)")
+    trust.add_argument("--list", action="store_true", help="only list the keys the device trusts")
+    trust.set_defaults(handler=command_trust)
+
+    untrust = commands.add_parser("untrust", help="remove signing keys from a device")
+    add_device_arguments(untrust)
+    untrust.add_argument("fingerprint", nargs="?", help="key to remove (default: all)")
+    untrust.set_defaults(handler=command_untrust)
+
+    deploy = commands.add_parser("deploy", help="check the signature of an IPK or IPKS on a device, then install it")
     add_device_arguments(deploy)
-    deploy.add_argument("package", help="IPK or IPKS file")
+    deploy.add_argument("package", help="IPK or IPKS file; signed with your key if there is no <package>.asc")
     deploy.add_argument("--no-enable", dest="enable", action="store_false", help="leave a new extension disabled")
-    deploy.add_argument("--signed", dest="unsigned", action="store_false",
-                        help="do not allow unsigned packages for this installation")
+    deploy.add_argument("--release-bundle", action="store_true",
+                        help="install a release IPKS signed with the image's keys, without a developer signature")
     deploy.set_defaults(handler=command_deploy)
 
     status = commands.add_parser("status", help="show extension state on the device")
