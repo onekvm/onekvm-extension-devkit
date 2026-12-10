@@ -16,15 +16,22 @@ checkout that contains `tools/onekvm-ext` (two levels above this file).
 
    ```sh
    tools/onekvm-ext new ../onekvm-extension-<id> --name "<Name>" \
-     [--name-zh <简体>] [--name-zh-tw <繁體>] [--backend sh|c] [--screen-app]
+     [--name-zh <简体>] [--name-zh-tw <繁體>] [--backend sh|c] [--vite] [--screen-app]
    ```
+
+   `--vite` writes the page as Vue single-file components in `web/src/`,
+   built by Vite (Node.js 20+); use it for larger pages. The build fails on
+   Vue functions the web UI does not provide and on `<style>` blocks: put
+   styles in `web/src/page.css` (see `docs/en/runtime.md` and
+   `examples/system-info`).
 
    It writes the manifest, Makefile, shell or C backend, Vue settings page,
    optional screen App, OE layer and recipe, README, MIT LICENSE and a 64×64
    logo, and runs `git init`. Replace the counter logic with the real feature.
 3. Commit, then `tools/onekvm-ext check <dir>`. A shell backend without a
-   screen App builds with `tools/onekvm-ext pack <dir>` and needs no
-   `onekvm-distro`; otherwise run `tools/onekvm-ext register <dir>`.
+   screen App builds with `tools/onekvm-ext pack <dir>`, with or without
+   `--vite`, and needs no `onekvm-distro`; otherwise run
+   `tools/onekvm-ext register <dir>`.
 4. Build and install with the `onekvm-extension-environment` and
    `onekvm-extension-debug` skills; for the screen use
    `onekvm-extension-screen`.

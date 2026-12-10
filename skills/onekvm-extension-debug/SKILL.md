@@ -1,6 +1,6 @@
 ---
 name: onekvm-extension-debug
-description: Install, run and debug a OneKVM extension on a device over SSH - deploy an unsigned IPK, call methods, read logs, check health and screen App registration, and clean up. Use when testing an extension build on hardware or diagnosing a failing method, page, service or screen App.
+description: Install, run and debug a OneKVM extension on a device over SSH - register a signing key, deploy a signed IPK, call methods, read logs, check health and screen App registration, and clean up. Use when testing an extension build on hardware or diagnosing a failing method, page, service or screen App.
 ---
 
 # Debug a OneKVM extension on a device
@@ -14,6 +14,9 @@ as `root@<device IP>`; add `-p`/`-i` after the subcommand when needed.
 - The user's SSH public key must be in the web UI under
   **Advanced settings → Services → SSH settings → Allowed SSH public keys**.
   Check with `ssh <dest> onekvm-extension list`.
+- Register the signing key once per device: `tools/onekvm-ext trust <dest>`.
+  It creates the user's key on first use; `deploy` refuses packages that no
+  registered key signed.
 - Only use the device the user gave you.
 - Build the IPK first: `ipk=$(tools/onekvm-ext pack <extension dir>)` for a
   web page and shell extension (one package for every machine), otherwise
@@ -22,16 +25,19 @@ as `root@<device IP>`; add `-p`/`-i` after the subcommand when needed.
 ## Loop
 
 ```sh
-tools/onekvm-ext deploy <dest> <ipk>                  # install unsigned build and enable
+tools/onekvm-ext deploy <dest> <ipk>                  # check the signature, install and enable
 tools/onekvm-ext status <dest> <id>                   # version, enabled, health
 tools/onekvm-ext invoke <dest> <id> <method> '<json>' # call like the web page
 tools/onekvm-ext logs <dest> <id> -n 200              # unit and host journal
 tools/onekvm-ext screen <dest>                        # screen App registration and faults
 ```
 
-`deploy` creates `/run/onekvm/allow-unsigned-extension-packages` if it is
-missing, runs `onekvm-extension install-local --enable-after-install=true`
-and removes the file it created, even on failure. It replaces the installed
+`deploy` sends `<ipk>.asc` (from `pack` or `tools/onekvm-ext sign`; it signs
+the IPK itself if the file is missing) and checks it on the device against
+the keys in `/data/onekvm-devkit/trusted.kbx`. Then it creates
+`/run/onekvm/allow-unsigned-extension-packages` if it is missing, runs
+`onekvm-extension install-local --enable-after-install=true` and removes the
+file it created, even on failure. It replaces the installed
 package even when the new one has the same or an older version.
 
 After a new install: methods use the new program immediately, services are
@@ -42,6 +48,8 @@ App needs to be reopened from the App list.
 
 | Symptom | Check |
 | --- | --- |
+| `deploy`: device trusts no signing key | `tools/onekvm-ext trust <dest>` |
+| `deploy`: key that signed the package is not trusted | Someone else signed it: `trust <dest> <their public key file>`, or delete the `.asc` to sign with the user's key |
 | Install rejected | Architecture matches the device (`pack` packages are `all`); unsigned marker present (use `deploy`) |
 | `decode method response` | Program must print exactly one JSON value on stdout; diagnostics to stderr |
 | Method timeout | Default 10 s, max 30 s; long work belongs in a service |
@@ -71,6 +79,7 @@ Make sure the marker file is gone. Do not reboot, change the kernel,
 partitions or boot loader unless the user asked for it.
 
 When the user is done, warn them that their key gives root SSH access: they
-should remove it under **Advanced settings → Services → SSH settings →
+should first remove the signing key with `tools/onekvm-ext untrust <dest>`,
+then remove the SSH key under **Advanced settings → Services → SSH settings →
 Allowed SSH public keys** and, if they no longer need SSH, stop it and turn
 off **Start at boot** under **Advanced settings → Services**.

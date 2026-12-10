@@ -114,6 +114,21 @@ onekvm-extension-<id>/
 使用 `runtime.i18n.createMessages()` 或 `createTranslator()`，至少提供英文（默认）、简体中文和繁体中文文案表。
 将所有插件文案保留在插件内部。请勿将它们添加到 OneKVM UI。
 
+### Vue 单文件组件
+
+`onekvm-ext new --vite` 把页面写成 `web/src/` 下的 `.vue` 文件，并生成 `vite.config.js`，
+将它们构建为一个脚本 `web/dist/page.js`。脚本从 Web 界面导入 `vue` 和 `naive-ui`
+（`OneKVMPluginUI.v1.vue` 和 `OneKVMPluginUI.v1.naive`），不打包它们。
+
+- Web 界面只向页面提供一组固定的 Vue 函数，清单见 `vite.config.js`。编译后的页面用到其他函数时构建会失败，
+  例如 `v-show` 需要的 `vShow`，请改用 `v-if`。自己的组件中使用 `<slot>` 需要 `renderSlot`，请改用 props 传入内容。
+- Naive UI 全部可用。
+- 样式写在 `web/src/page.css` 中，由 `main.js` 传给 `register`。页面打开期间这些样式作用于整个 Web 界面，
+  请保留 `ext-<id>-` 类名前缀。`.vue` 文件中的 `<style>` 块不会加载，并且会使构建失败。
+- 提交 `package-lock.json`，`npm ci` 和 OE 配方都会安装其中锁定的版本。
+
+[`examples/system-info`](../../examples/system-info) 是一个完整的页面，包含两个组件、一个定时调用的方法和一项设置。
+
 ## 控制器工作流程
 
 控制器以短时进程运行。只从标准输入读取一个事件，只向标准输出写入一个 JSON 执行计划，并将诊断信息写到标准错误。

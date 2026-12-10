@@ -34,25 +34,31 @@ Never flash images, change partitions or reboot the device.
    web UI under **Advanced settings → Services → SSH settings → Allowed SSH
    public keys** first. Offer "Key added" and "Help me add the key"; the user
    types the IP address with their answer.
-3. **Look at the device.**
+3. **Look at the device and register the signing key.**
 
    ```sh
    ssh root@<device IP> 'opkg print-architecture; onekvm-extension list'
+   onekvm-extension-devkit/tools/onekvm-ext trust root@<device IP>
    ```
 
    The last `arch` line is the machine with `_` for `-` (for example
    `onekvm_nanokvm_pro` → `onekvm-nanokvm-pro`). The README machine table
-   tells you whether the device has a screen.
+   tells you whether the device has a screen. `trust` creates the user's
+   signing key on first use and registers its public key on the device;
+   `deploy` installs only packages signed by a registered key. If `trust`
+   says GnuPG is missing, install `gpg` first (step 5).
 4. **Path.** Choose the smallest path that fits the feature:
    - *Light*: a web page with shell commands or shell services and no screen
      App. `onekvm-ext pack` builds one package for every machine; there is
-     no `onekvm-distro`, container or long build.
+     no `onekvm-distro`, container or long build. Write the page as Vue
+     single-file components (`--vite`) when it has several views or the user
+     asks for Vue files or Vite; otherwise keep the plain `web/page.js`.
    - *Full*: native programs (C, C++, Rust, Go), a screen App or a runtime
      image. These are built with `onekvm-distro` for the device's machine.
 
    Switch to the full path later if the feature turns out to need it.
-5. **Host.** Light: check Python 3.10+, Git, GNU Make and an SSH client.
-   Full: also clone `https://github.com/onekvm/onekvm-distro.git` next to
+5. **Host.** Light: check Python 3.10+, Git, GNU Make, GnuPG and an SSH
+   client; with `--vite` also Node.js 20 or newer and npm. Full: also clone `https://github.com/onekvm/onekvm-distro.git` next to
    `onekvm-extension-devkit`, check the requirements in
    `onekvm-extension-devkit/docs/en/environment.md` (Linux x86_64, GnuPG,
    OpenSSL, `flock`, Docker or Podman, well over 100 GB free disk), run
@@ -64,7 +70,7 @@ Never flash images, change partitions or reboot the device.
 
    ```sh
    onekvm-extension-devkit/tools/onekvm-ext new onekvm-extension-<id> \
-     --name "<Name>" --name-zh <简体> --name-zh-tw <繁體> [--screen-app] [--backend c]
+     --name "<Name>" --name-zh <简体> --name-zh-tw <繁體> [--vite] [--screen-app] [--backend c]
    ```
 
    Link the devkit skills into the new repository for the agent the user
@@ -77,8 +83,8 @@ Never flash images, change partitions or reboot the device.
    Full: follow the `onekvm-extension-environment` skill. The first build of
    a machine takes hours: keep waiting on it or poll until it ends, and never
    start a second build to get around the lock. Then follow the
-   `onekvm-extension-debug` skill: `onekvm-ext deploy`, `status`, `invoke`
-   and `logs`.
+   `onekvm-extension-debug` skill: `onekvm-ext deploy` (it checks the
+   signature on the device), `status`, `invoke` and `logs`.
 8. **Feature.** Replace the generated counter with what the user asked for,
    using `onekvm-extension-create` and, for the screen App,
    `onekvm-extension-screen`. Repeat check, build and deploy until it works.
@@ -87,8 +93,9 @@ Never flash images, change partitions or reboot the device.
    device screen), and the build and deploy commands for their next change.
 10. **Security warning.** End with a clearly marked warning: this computer
     can log in to the device as root over SSH. When the user is done, they
-    should remove the key under **Advanced settings → Services → SSH
-    settings → Allowed SSH public keys**, and, if they no longer need SSH,
-    stop it and turn off **Start at boot** under **Advanced settings →
-    Services**. Do not remove the key or stop SSH yourself unless the user
-    asks.
+    should first run `onekvm-extension-devkit/tools/onekvm-ext untrust
+    root@<device IP>` to remove the signing key, then remove the SSH key
+    under **Advanced settings → Services → SSH settings → Allowed SSH public
+    keys**, and, if they no longer need SSH, stop it and turn off **Start at
+    boot** under **Advanced settings → Services**. Do not remove the keys or
+    stop SSH yourself unless the user asks.

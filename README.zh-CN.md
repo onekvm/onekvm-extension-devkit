@@ -15,18 +15,22 @@
 代理只问你要做什么、要设备的访问权限，其余由它完成。
 
 > [!WARNING]
-> 开发期间，你的电脑可以用 root 身份通过 SSH 登录设备。完成后，请在
-> **高级设置 → 服务 → SSH 设置 → 允许的 SSH 公钥** 中删除你的公钥。
+> 开发期间，你的电脑可以用 root 身份通过 SSH 登录设备。完成后，请先运行
+> `onekvm-ext untrust root@<device IP>` 删除签名公钥，再在
+> **高级设置 → 服务 → SSH 设置 → 允许的 SSH 公钥** 中删除你的 SSH 公钥。
 > 如果不再需要 SSH，请在 **高级设置 → 服务** 中停止 SSH 并关闭 **开机启动**。
 
 ## 手动开始
 
 | 插件内容 | 构建方式 | 需要 |
 | --- | --- | --- |
-| Web 页面和 Shell 脚本 | `onekvm-ext pack`：一个 IPK 适用所有设备 | Python 3.10+、Git、Make、SSH |
+| Web 页面和 Shell 脚本 | `onekvm-ext pack`：一个 IPK 适用所有设备 | Python 3.10+、Git、Make、GnuPG、SSH；Vite 页面另需 Node.js 20+ |
 | 原生代码、屏幕 App 或运行时镜像 | `onekvm-distro`：每种架构一个 IPK | x86_64 Linux、Docker 或 Podman、100 GB 以上磁盘；首次构建需要数小时 |
 
-先把 SSH 公钥添加到设备，见[实机调试](docs/zh/debugging.md#准备设备)。新建的插件是一个计数器，把它改成你要的功能即可。
+先把 SSH 公钥添加到设备，见[实机调试](docs/zh/debugging.md#准备设备)。然后用 `trust` 把你的签名公钥登记到设备（密钥在首次使用时创建）：
+`pack` 为每个软件包签名，`deploy` 先在设备上验签再安装。
+
+新建的插件是一个计数器，把它改成你要的功能即可。
 
 ### Web 页面和 Shell
 
@@ -36,12 +40,14 @@ onekvm-extension-devkit/tools/onekvm-ext new onekvm-extension-counter \
   --name Counter --name-zh 计数器 --name-zh-tw 計數器
 cd onekvm-extension-counter
 T=../onekvm-extension-devkit/tools/onekvm-ext
+$T trust root@<device IP>    # 每台设备一次
 ipk=$($T pack .)
 $T deploy root@<device IP> "$ipk"
 $T invoke root@<device IP> counter increment
 ```
 
 在 Web 界面中打开 **插件 → 计数器**。修改后重新运行 `pack` 和 `deploy`。
+给 `new` 加上 `--vite`，页面就改用 Vite 构建的 Vue 单文件组件（`.vue`）编写。
 
 ### 原生代码或屏幕 App
 
@@ -78,6 +84,7 @@ $T invoke root@<device IP> counter increment
 
    ```sh
    T=../onekvm-extension-devkit/tools/onekvm-ext
+   $T trust root@<device IP>    # 每台设备一次
    $T deploy root@<device IP> .oe/build-nanokvm-pro/tmp/deploy/ipk/aarch64_cortex-a53/onekvm-extension-counter_*.ipk
    $T invoke root@<device IP> counter increment
    ```
@@ -96,6 +103,17 @@ $T invoke root@<device IP> counter increment
 | [屏幕 App](docs/zh/screen.md) | 布局、输入、字体、限制 |
 | [实机调试](docs/zh/debugging.md) | 安装、日志、方法调用、屏幕诊断 |
 | [发布](docs/zh/release.md) | 版本、发布构建、分发 |
+
+## 案例
+
+| 案例 | 内容 | 构建方式 |
+| --- | --- | --- |
+| [`hello`](examples/hello) | Shell 命令方法、设置页面和屏幕 App | `onekvm-distro` |
+| [`system-info`](examples/system-info) | 用 Vite 构建的 Vue 单文件组件页面、Shell 命令方法 | `onekvm-ext pack` |
+| [`static-page`](examples/static-page) | 普通 HTML 页面 | `onekvm-ext pack` |
+| [`toolbox`](examples/toolbox) | 控制台工具箱中的设置抽屉和浮动窗口 | `onekvm-ext pack` |
+| [`controller-service`](examples/controller-service) | 带页面的 C++ 后台服务 | `onekvm-distro` |
+| [`runtime-image`](examples/runtime-image) | 只读运行时镜像中的程序 | `onekvm-distro` |
 
 ## 机型
 
@@ -134,9 +152,9 @@ Codex 和多数其他代理使用 `.agents/skills/`。最后一行让这些链�
 
 | 路径 | 内容 |
 | --- | --- |
-| [`tools/onekvm-ext`](tools/onekvm-ext) | 创建、检查、打包、安装和调试插件 |
+| [`tools/onekvm-ext`](tools/onekvm-ext) | 创建、检查、打包、签名、安装和调试插件 |
 | [`templates/`](templates) | `onekvm-ext new` 使用的模板 |
-| [`examples/`](examples) | 可运行的插件：带屏幕 App 的命令方法、静态页面、工具箱窗口、控制器、运行时镜像 |
+| [`examples/`](examples) | 可运行的插件，见[案例](#案例) |
 | [`docs/`](docs) | 指南 |
 | [`skills/`](skills) | 代理技能 |
 | [`oe-recipes/`](oe-recipes) | 构建示例的配方 |

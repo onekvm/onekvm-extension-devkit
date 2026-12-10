@@ -17,6 +17,7 @@ The target image must provide the `onekvm-extension-runtime-image`
 capability. Install the IPK on a device and call the method:
 
 ```sh
+tools/onekvm-ext trust root@<device IP>    # once per device
 tools/onekvm-ext deploy root@<device IP> <path to the IPK>
 tools/onekvm-ext invoke root@<device IP> example-runtime-image probe
 ```

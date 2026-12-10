@@ -18,8 +18,11 @@ tools/onekvm-ext pack <extension dir> [--release] [-o <dir>]
 ```
 
 It runs the repository's `make install`, validates the manifest, drops
-`architecture` and prints the path of one `Architecture: all` IPK that
-installs on every machine. It refuses native programs (ELF files), screen
+`architecture`, prints the path of one `Architecture: all` IPK that installs
+on every machine and signs it with the user's key (`<ipk>.asc`; GnuPG is
+required, the key is created on first use). A Vite page (`new --vite`) also
+needs Node.js 20+ and npm: `make install` runs `npm ci` and
+`npm run build:web`. It refuses native programs (ELF files), screen
 App/widget/home contributions and runtime images; those need the workspace
 below. Without `--release` the package version gets `.local<UTC time in ms>`.
 

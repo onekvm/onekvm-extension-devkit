@@ -125,6 +125,29 @@ Use `runtime.i18n.createMessages()` or `createTranslator()` and provide at least
 English/default, Simplified Chinese, and Traditional Chinese catalogs. Keep all
 text inside the extension; do not add extension strings to OneKVM UI.
 
+### Vue single-file components
+
+`onekvm-ext new --vite` writes the page as `.vue` files in `web/src/` and a
+`vite.config.js` that builds them into one script, `web/dist/page.js`. The
+script imports `vue` and `naive-ui` from the web UI
+(`OneKVMPluginUI.v1.vue` and `OneKVMPluginUI.v1.naive`) instead of bundling
+them.
+
+- The web UI lends pages a fixed set of Vue functions, listed in
+  `vite.config.js`. The build stops when a compiled page needs another one,
+  for example `vShow` for `v-show`: use `v-if` instead. `<slot>` in your own
+  components needs `renderSlot`: pass the content as props.
+- Naive UI is available in full.
+- Put styles in `web/src/page.css`. `main.js` passes them to `register`, and
+  they apply to the whole web UI while the page is open, so keep the
+  `ext-<id>-` class prefix. `<style>` blocks in `.vue` files are not loaded
+  and stop the build.
+- Commit `package-lock.json`; `npm ci` and the OE recipe install exactly
+  those versions.
+
+[`examples/system-info`](../../examples/system-info) is a complete page with
+two components, a method called on a timer and a setting.
+
 ## Controller workflow
 
 Controller processes are short-lived. Read exactly one event from stdin,

@@ -20,7 +20,8 @@ does the rest.
 
 > [!WARNING]
 > Development gives your computer root SSH access to the device. When you are
-> done, remove your key under **Advanced settings → Services → SSH settings →
+> done, run `onekvm-ext untrust root@<device IP>` to remove your signing key,
+> then remove your SSH key under **Advanced settings → Services → SSH settings →
 > Allowed SSH public keys**. If you no longer need SSH, stop it and turn off
 > **Start at boot** under **Advanced settings → Services**.
 
@@ -28,12 +29,15 @@ does the rest.
 
 | Your extension has | Build with | You need |
 | --- | --- | --- |
-| A web page and shell scripts | `onekvm-ext pack`: one IPK for all devices | Python 3.10+, Git, Make, SSH |
+| A web page and shell scripts | `onekvm-ext pack`: one IPK for all devices | Python 3.10+, Git, Make, GnuPG, SSH; Node.js 20+ for a Vite page |
 | Native code, a screen App or a runtime image | `onekvm-distro`: one IPK per architecture | x86_64 Linux, Docker or Podman, 100+ GB of disk; the first build takes hours |
 
 First add your SSH key to the device, as in
-[Debugging](docs/en/debugging.md#prepare-the-device). A new extension is a
-counter; replace it with your feature.
+[Debugging](docs/en/debugging.md#prepare-the-device). `trust` then registers
+your signing key on the device (created on first use): `pack` signs each
+package, and `deploy` checks the signature on the device before it installs.
+
+A new extension is a counter; replace it with your feature.
 
 ### Web page and shell
 
@@ -43,13 +47,15 @@ onekvm-extension-devkit/tools/onekvm-ext new onekvm-extension-counter \
   --name Counter --name-zh 计数器 --name-zh-tw 計數器
 cd onekvm-extension-counter
 T=../onekvm-extension-devkit/tools/onekvm-ext
+$T trust root@<device IP>    # once per device
 ipk=$($T pack .)
 $T deploy root@<device IP> "$ipk"
 $T invoke root@<device IP> counter increment
 ```
 
 Open **Plugins → Counter** in the web UI. After a change, run `pack` and
-`deploy` again.
+`deploy` again. Add `--vite` to `new` to write the page as Vue single-file
+components (`.vue`) built with Vite.
 
 ### Native code or a screen App
 
@@ -88,6 +94,7 @@ path from [Machines](#machines).
 
    ```sh
    T=../onekvm-extension-devkit/tools/onekvm-ext
+   $T trust root@<device IP>    # once per device
    $T deploy root@<device IP> .oe/build-nanokvm-pro/tmp/deploy/ipk/aarch64_cortex-a53/onekvm-extension-counter_*.ipk
    $T invoke root@<device IP> counter increment
    ```
@@ -111,6 +118,17 @@ To uninstall, run `ssh root@<device IP> onekvm-extension remove counter`.
 | [Release](docs/en/release.md) | Versions, release builds, publishing |
 
 Chinese versions are in [`docs/zh/`](docs/zh).
+
+## Examples
+
+| Example | Shows | Build with |
+| --- | --- | --- |
+| [`hello`](examples/hello) | Shell methods, a settings page and a screen App | `onekvm-distro` |
+| [`system-info`](examples/system-info) | A page of Vue single-file components built with Vite, shell methods | `onekvm-ext pack` |
+| [`static-page`](examples/static-page) | A plain HTML page | `onekvm-ext pack` |
+| [`toolbox`](examples/toolbox) | A settings drawer and a floating window in the console Toolbox | `onekvm-ext pack` |
+| [`controller-service`](examples/controller-service) | A C++ background service with a page | `onekvm-distro` |
+| [`runtime-image`](examples/runtime-image) | Programs in a read-only runtime image | `onekvm-distro` |
 
 ## Machines
 
@@ -152,9 +170,9 @@ it.
 
 | Path | Content |
 | --- | --- |
-| [`tools/onekvm-ext`](tools/onekvm-ext) | Create, check, package, install and debug extensions |
+| [`tools/onekvm-ext`](tools/onekvm-ext) | Create, check, package, sign, install and debug extensions |
 | [`templates/`](templates) | Files used by `onekvm-ext new` |
-| [`examples/`](examples) | Working extensions: command methods with a screen App, static page, toolbox window, controller, runtime image |
+| [`examples/`](examples) | Working extensions, see [Examples](#examples) |
 | [`docs/`](docs) | Guides |
 | [`skills/`](skills) | Agent skills |
 | [`oe-recipes/`](oe-recipes) | Recipes that build the examples |

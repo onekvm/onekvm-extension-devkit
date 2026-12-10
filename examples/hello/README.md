@@ -37,6 +37,7 @@ ONEKVM_DEBUG_WORKTREES=onekvm-extension-devkit \
 ## Try it on your device
 
 ```sh
+tools/onekvm-ext trust root@<device IP>    # once per device
 tools/onekvm-ext deploy root@<device IP> <path to the IPK>
 tools/onekvm-ext invoke root@<device IP> example-hello increment
 tools/onekvm-ext logs root@<device IP> example-hello

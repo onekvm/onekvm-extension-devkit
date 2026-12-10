@@ -6,9 +6,20 @@
 构建在容器内使用与设备镜像相同的工具链、C 库和打包规则，在生成 IPK 之前会检查软件包。
 设备上的二进制文件必须用这套工具链编译。
 
-不含编译代码的插件不需要这套环境。对于 Web 页面加 Shell 命令或 Shell 服务的插件，
+## 不使用构建环境
+
+不含编译代码的插件不需要 `onekvm-distro`。对于 Web 页面加 Shell 命令或 Shell 服务的插件，
 `tools/onekvm-ext pack <extension directory>` 会运行 `make install`、检查清单，并生成一个
-`Architecture: all`、适用于所有机型的 IPK。它不接受原生程序、屏幕 App 和运行时镜像，这些请按下文构建。
+`Architecture: all`、适用于所有机型的 IPK，同时用你的密钥签名（`<package>.asc`）。
+它不接受原生程序、屏幕 App 和运行时镜像，这些请按下文构建。
+
+| Web 页面 | 写法 | 主机工具 |
+| --- | --- | --- |
+| `onekvm-ext new` | `web/page.js`：用 Web 界面提供的 Vue 和 Naive UI 编写 Vue 3 渲染函数，无需构建 | Python 3.10+、Git、GNU Make、GnuPG、SSH 客户端 |
+| `onekvm-ext new --vite` | `web/src/*.vue`：Vue 3 单文件组件，由 Vite 构建为 `web/dist/page.js` | 同上，另需 Node.js 20 或更新版本及 npm |
+
+使用 Vite 的页面在源码变化时由 `make install` 运行 `npm ci` 和 `npm run build:web` 构建；
+OE 配方则用 `onekvm-web` 类构建页面。页面可以使用的内容见[运行时](runtime.md#vue-单文件组件)。
 
 ## 主机
 

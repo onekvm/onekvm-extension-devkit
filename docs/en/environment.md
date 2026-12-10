@@ -8,11 +8,24 @@ code with the same toolchain, C library and package rules as the device image,
 inside a container, and checks the package before it writes the IPK. Do not
 build device binaries with another cross compiler.
 
-Extensions without compiled code do not need this environment. For a web page
+## Without the build environment
+
+Extensions without compiled code do not need `onekvm-distro`. For a web page
 with shell commands or shell services, `tools/onekvm-ext pack <extension
 directory>` runs `make install`, checks the manifest and writes one IPK with
-`Architecture: all` that installs on every machine. It refuses native
-programs, screen Apps and runtime images; build those as described below.
+`Architecture: all` that installs on every machine, signed with your key
+(`<package>.asc`). It refuses native programs, screen Apps and runtime images;
+build those as described below.
+
+| Web page | Written as | Host tools |
+| --- | --- | --- |
+| `onekvm-ext new` | `web/page.js`: Vue 3 render functions using the web UI's Vue and Naive UI; no build step | Python 3.10+, Git, GNU Make, GnuPG, an SSH client |
+| `onekvm-ext new --vite` | `web/src/*.vue`: Vue 3 single-file components that Vite builds into `web/dist/page.js` | The same, plus Node.js 20 or newer with npm |
+
+For a Vite page, `make install` runs `npm ci` and `npm run build:web` when the
+sources change; an OE recipe builds the page with the `onekvm-web` class
+instead. [Runtime](runtime.md#vue-single-file-components) lists what a page
+can use.
 
 ## Host
 

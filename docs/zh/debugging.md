@@ -10,20 +10,24 @@
 2. 打开 **高级设置 → 服务 → SSH 设置**，在 **允许的 SSH 公钥** 中添加公钥并保存。
    SSH 仅支持公钥登录，列表为空时无法通过 SSH 登录。确认 SSH 服务正在运行。
 3. 运行 `ssh root@<device IP> onekvm-extension list` 检查能否登录。
+4. 运行 `tools/onekvm-ext trust root@<device IP>`，让设备接受用你的密钥签名的包。
+   第一次运行 `trust`、`pack` 或 `sign` 时会在 `~/.local/share/onekvm-ext/gnupg` 中创建你的密钥；
+   `tools/onekvm-ext key` 输出它的公钥。设备把公钥保存在 `/data/onekvm-devkit/`，只供 `onekvm-ext deploy` 使用。
 
 `onekvm-ext` 会调用你平时使用的 `ssh` 客户端。需要时在命令名后加上 `-p <port>` 或 `-i <key file>`，
 也可以在 `~/.ssh/config` 中配置主机别名。
 
 ## 安装开发版本
 
-设备默认只安装签名的包。root 可以在本次开机期间允许安装本地未签名包。
-`onekvm-ext deploy` 会临时启用此选项，以完成一次安装。
-
 ```sh
 tools/onekvm-ext deploy root@<device IP> onekvm-extension-weather_0.1.0-r0.debug20261209101500_aarch64_cortex-a53.ipk
 ```
 
-此命令以流式传输将软件包发到设备，并在设备上执行以下命令。
+`deploy` 把软件包和签名文件 `<package>.asc` 一起发到设备，签名文件由 `pack` 或 `tools/onekvm-ext sign` 生成。
+没有签名文件时，`deploy` 先用你的密钥签名。设备用 `trust` 登记的公钥验签，不是其中任何一把密钥签的就不安装。
+
+设备本身只安装用系统镜像内置密钥签名的包，root 可以在本次开机期间允许安装本地未签名包。
+验签通过后，`deploy` 为这一次安装临时启用此选项，在设备上执行以下命令：
 
 ```sh
 install -m 0600 /dev/null /run/onekvm/allow-unsigned-extension-packages
@@ -117,6 +121,8 @@ printf '{}' | ONEKVM_EXTENSION_DATA=/tmp/ext-data \
 
 | 现象 | 原因和解决办法 |
 | --- | --- |
+| `deploy` 提示设备还没有登记签名密钥 | 运行 `tools/onekvm-ext trust root@<device IP>` |
+| `deploy` 提示设备不信任签名的密钥 | 用 `trust root@<device IP> <key file>` 登记那把公钥，或删除 `.asc` 文件，让 `deploy` 用你的密钥签名 |
 | `install-local` 拒绝未签名包 | 缺少标记文件。使用 `onekvm-ext deploy`，或先以 root 身份创建文件 |
 | 安装失败并提示架构错误 | 为设备对应的机型构建，见[开发环境](environment.md#机型) |
 | 方法返回 `decode method response` | 程序未向标准输出写内容，或写入了普通文本或多个 JSON 值。请将诊断信息写到标准错误 |
@@ -135,6 +141,7 @@ ssh root@<device IP> onekvm-extension purge <id>    # 同时删除设置和数�
 
 如果手动创建了 `/run/onekvm/allow-unsigned-extension-packages`，请删除该文件或重启设备。
 
-不再在设备上调试时，请在 **高级设置 → 服务 → SSH 设置 → 允许的 SSH 公钥** 中删除你的公钥。
+不再在设备上调试时，先趁 SSH 还能用，运行 `tools/onekvm-ext untrust root@<device IP>` 删除签名公钥，
+再在 **高级设置 → 服务 → SSH 设置 → 允许的 SSH 公钥** 中删除你的 SSH 公钥。
 如果不再需要 SSH，请在 **高级设置 → 服务** 中停止 SSH 并关闭 **开机启动**。
 每个允许的公钥和运行中的 SSH 服务都能以 root 身份进入设备。

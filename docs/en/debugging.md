@@ -11,6 +11,11 @@ Any OneKVM device works. Installing a development build needs root access over S
    under **Allowed SSH public keys** and save. Password login is disabled, so
    an empty list means no SSH access. Make sure the SSH service is running.
 3. Check access: `ssh root@<device IP> onekvm-extension list`.
+4. Let the device install packages signed with your key:
+   `tools/onekvm-ext trust root@<device IP>`. The first `trust`, `pack` or
+   `sign` creates your key in `~/.local/share/onekvm-ext/gnupg`;
+   `tools/onekvm-ext key` prints its public key. The device keeps the key in
+   `/data/onekvm-devkit/` and uses it only for `onekvm-ext deploy`.
 
 `onekvm-ext` uses your normal `ssh` client. Add `-p <port>` or
 `-i <key file>` after the command name when you need them, or set up a host
@@ -18,15 +23,19 @@ alias in `~/.ssh/config`.
 
 ## Install a development build
 
-Devices install only signed packages unless root allows unsigned local
-packages for the current boot. `onekvm-ext deploy` does this around one
-installation:
-
 ```sh
 tools/onekvm-ext deploy root@<device IP> onekvm-extension-weather_0.1.0-r0.debug20261209101500_aarch64_cortex-a53.ipk
 ```
 
-It streams the package to the device and runs:
+`deploy` sends the package and its signature, `<package>.asc`, which `pack`
+and `tools/onekvm-ext sign` write. If there is no signature, `deploy` signs
+the package with your key first. On the device it checks the signature
+against the keys registered with `trust` and installs nothing if none of them
+signed the package.
+
+The device itself installs only packages signed with the keys in its image,
+unless root allows unsigned local packages for the current boot. After the
+check, `deploy` does this for one installation:
 
 ```sh
 install -m 0600 /dev/null /run/onekvm/allow-unsigned-extension-packages
@@ -133,6 +142,8 @@ See [Screen](screen.md#debugging) for details.
 
 | Symptom | Cause and fix |
 | --- | --- |
+| `deploy`: the device trusts no signing key yet | Run `tools/onekvm-ext trust root@<device IP>` |
+| `deploy`: the device does not trust the key that signed the package | Register that public key with `trust root@<device IP> <key file>`, or delete the `.asc` file so that `deploy` signs the package with your key |
 | `install-local` rejects an unsigned package | The marker file is missing; use `onekvm-ext deploy`, or create it as root first |
 | Install fails with an architecture error | Build for the device's machine (see [Environment](environment.md#machines)) |
 | Method returns `decode method response` | The program printed nothing, text, or more than one JSON value on stdout; print diagnostics to stderr |
@@ -152,8 +163,9 @@ ssh root@<device IP> onekvm-extension purge <id>    # also delete them
 Remove `/run/onekvm/allow-unsigned-extension-packages` if you created it by
 hand, or reboot the device.
 
-When you no longer debug on the device, remove your key under **Advanced
-settings → Services → SSH settings → Allowed SSH public keys**. If you no
-longer need SSH, stop it and turn off **Start at boot** under **Advanced
-settings → Services**. Every allowed key and a running SSH service is a way
+When you no longer debug on the device, first remove your signing key while
+SSH still works: `tools/onekvm-ext untrust root@<device IP>`. Then remove
+your SSH key under **Advanced settings → Services → SSH settings → Allowed SSH
+public keys**. If you no longer need SSH, stop it and turn off **Start at
+boot** under **Advanced settings → Services**. Every allowed key and a running SSH service is a way
 into the device as root.

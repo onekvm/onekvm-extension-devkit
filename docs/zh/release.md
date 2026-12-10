@@ -30,7 +30,7 @@
 
 | 方式 | 谁可以安装 | 所需条件 |
 | --- | --- | --- |
-| 给测试者提供 IPK 文件 | 能通过 SSH 以 root 身份登录设备的用户 | 测试者按[实机调试](debugging.md#安装开发版本)中的步骤安装 |
+| 给测试者提供 IPK 文件 | 能通过 SSH 以 root 身份登录设备的用户 | 发送 `.ipk`、对应的 `.ipk.asc` 和你的公钥（`tools/onekvm-ext key > key.asc`）。测试者先运行一次 `onekvm-ext trust root@<device IP> key.asc`，再按[实机调试](debugging.md#安装开发版本)中的步骤安装 |
 | 自建软件源 | 在 **插件市场** 中添加该软件源的用户 | Web 服务器和 OpenPGP 签名密钥 |
 | OneKVM 软件源 | 所有 OneKVM 用户 | 通过 OneKVM 项目审核 |
 
