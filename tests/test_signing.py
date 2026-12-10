@@ -67,6 +67,8 @@ class SigningTests(unittest.TestCase):
                                  self.tool.gpg("--armor", "--export", fingerprint))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(fingerprint, result.stdout.decode())
+        # gpg's notes about the missing agent stay hidden.
+        self.assertEqual(result.stderr, b"")
         return fingerprint
 
     def stream(self, path):
@@ -112,6 +114,7 @@ class SigningTests(unittest.TestCase):
         fingerprint = self.trust()
         result = self.device_run(self.tool.keys_script(fingerprint, str(self.device), self.lock), b"")
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, b"")
         self.assertIn("trusts no onekvm-ext signing key", result.stdout.decode())
         self.assertFalse(self.device.exists())
         self.assertEqual(self.deploy(package, signature).returncode, self.tool.NO_TRUSTED_KEY)
@@ -123,7 +126,9 @@ class SigningTests(unittest.TestCase):
         self.assertEqual(result.returncode, 3)
         self.assertIn("is not registered", result.stderr.decode())
         (self.device / "trusted.kbx").write_bytes(b"")
-        self.assertEqual(self.device_run(self.tool.keys_script("import", str(self.device), self.lock), b"not a key").returncode, 2)
+        result = self.device_run(self.tool.keys_script("import", str(self.device), self.lock), b"not a key")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn(b"gpg:", result.stderr)  # shown when gpg fails
         result = self.device_run(self.tool.keys_script("list", str(self.device), self.lock), b"")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("trusts no onekvm-ext signing key", result.stdout.decode())

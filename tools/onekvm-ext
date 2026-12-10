@@ -878,6 +878,15 @@ def has_keys_script(home: str, keyring: str) -> str:
             " 2>/dev/null | grep -q '^pub:'")
 
 
+def quiet_gpg(command: str) -> str:
+    """Run a gpg command in a keys script; show its messages only if it fails.
+
+    Without an agent, gpg says "no gpg-agent running in this session" while it
+    looks for secret keys during import and delete.
+    """
+    return f'{command} 2>"$home/gpg.log" || {{ status=$?; cat "$home/gpg.log" >&2; exit $status; }}'
+
+
 def keys_script(action: str, directory: str = DEVICE_DIR, lock: str = DEVICE_LOCK) -> str:
     """Shell script that imports a key from stdin, deletes one or all, or lists them."""
     folder = shlex.quote(directory)
@@ -896,15 +905,15 @@ def keys_script(action: str, directory: str = DEVICE_DIR, lock: str = DEVICE_LOC
         lines.append(has_keys_script('"$home"', keyring) + f" || {{ {NONE_TRUSTED}; exit 0; }}")
     if action == "import":
         lines += ['cat >"$home/key.asc"',
-                  f'{DEVICE_GPG} --quiet --homedir "$home" --no-default-keyring --keyring {keyring}'
-                  ' --import-options import-minimal --import "$home/key.asc"']
+                  quiet_gpg(f'{DEVICE_GPG} --quiet --homedir "$home" --no-default-keyring --keyring {keyring}'
+                            ' --import-options import-minimal --import "$home/key.asc"')]
     elif action != "list":
         fingerprint = shlex.quote(action)
         lines += [f'{DEVICE_GPG} --homedir "$home" --no-default-keyring --keyring {keyring}'
                   f" --list-keys {fingerprint} >/dev/null 2>&1"
                   f" || {{ echo 'Key {action} is not registered on this device' >&2; exit 3; }}",
-                  f'{DEVICE_GPG} --yes --homedir "$home" --no-default-keyring --keyring {keyring}'
-                  f" --delete-keys {fingerprint}"]
+                  quiet_gpg(f'{DEVICE_GPG} --yes --homedir "$home" --no-default-keyring --keyring {keyring}'
+                            f" --delete-keys {fingerprint}")]
     if action != "list":
         lines.append(f"rm -f {keyring}~")  # gpg's backup copy
     if action not in ("import", "list"):
