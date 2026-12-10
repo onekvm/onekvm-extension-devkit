@@ -23,7 +23,7 @@ function onekvmPage() {
     generateBundle(_, bundle) {
       for (const [name, file] of Object.entries(bundle)) {
         if (file.type === 'asset' && name.endsWith('.css')) {
-          this.error('<style> blocks in .vue files are not loaded; put styles in web/src/page.css')
+          this.error('only web/src/page.css is loaded: move <style> blocks and other CSS imports there')
         }
         const missing = file.type === 'chunk' ? (file.importedBindings.vue ?? []).filter((binding) => !hostVue.has(binding)) : []
         if (missing.length) {

@@ -710,6 +710,8 @@ def command_pack(options: argparse.Namespace) -> None:
         fail("set VERSION ?= in the Makefile or pass --version")
     if (directory / "package.json").is_file() and shutil.which("npm") is None:
         fail("this extension builds its web page with npm; install Node.js 20 or newer")
+    if shutil.which("gpg") is None:
+        fail("signing packages needs GnuPG; install gpg")
     prefix = f"data/onekvm/apps/{ident}/{version}"
     output = Path(options.output).resolve() if options.output else directory / "build"
     with tempfile.TemporaryDirectory(prefix="onekvm-ext-pack-") as temporary:
@@ -789,6 +791,9 @@ DEVICE_GPG = ("gpg --no-options --batch --no-tty --no-autostart --no-auto-key-re
 # Exit codes of the device scripts.
 NO_TRUSTED_KEY = 93
 UNTRUSTED_SIGNATURE = 94
+CHANGED_PACKAGE = 95
+# sh skips the EXIT trap when a signal kills it: exit instead, so the trap runs.
+SIGNAL_TRAP = "trap 'exit 129' HUP INT TERM PIPE"
 
 
 def key_home() -> Path:
@@ -858,14 +863,21 @@ def keys_script(action: str, directory: str = DEVICE_DIR) -> str:
         lines += [f"mkdir -p {folder}", f"chmod 0700 {folder}"]
     else:
         lines.append(f"[ -s {keyring} ] || {{ echo 'This device trusts no onekvm-ext signing key'; exit 0; }}")
-    lines += [f"home=$(mktemp -d {folder}/gnupg.XXXXXX)", "trap 'rm -rf \"$home\"' EXIT"]
+    lines += [f"home=$(mktemp -d {folder}/gnupg.XXXXXX)", "trap 'rm -rf \"$home\"' EXIT", SIGNAL_TRAP]
+    if action == "list":
+        lines.append(has_keys_script('"$home"', keyring)
+                     + " || { echo 'This device trusts no onekvm-ext signing key'; exit 0; }")
     if action == "import":
         lines += ['cat >"$home/key.asc"',
                   f'{DEVICE_GPG} --quiet --homedir "$home" --no-default-keyring --keyring {keyring}'
                   ' --import-options import-minimal --import "$home/key.asc"']
     elif action != "list":
-        lines.append(f'{DEVICE_GPG} --yes --homedir "$home" --no-default-keyring --keyring {keyring}'
-                     f" --delete-keys {shlex.quote(action)}")
+        fingerprint = shlex.quote(action)
+        lines += [f'{DEVICE_GPG} --homedir "$home" --no-default-keyring --keyring {keyring}'
+                  f" --list-keys {fingerprint} >/dev/null 2>&1"
+                  f" || {{ echo 'Key {action} is not registered on this device' >&2; exit 3; }}",
+                  f'{DEVICE_GPG} --yes --homedir "$home" --no-default-keyring --keyring {keyring}'
+                  f" --delete-keys {fingerprint}"]
     if action != "list":
         lines.append(f"rm -f {keyring}~")  # gpg's backup copy
     if action not in ("import", "list"):
@@ -889,12 +901,15 @@ umask 077
 work=$(mktemp -d {folder}/deploy.XXXXXX)
 created=
 trap 'rm -rf "$work"; [ -z "$created" ] || rm -f {shlex.quote(marker)}' EXIT
+{SIGNAL_TRAP}
 cat >"$work/package"
 printf '%s' {shlex.quote(signature)} >"$work/package.asc"
 mkdir "$work/gnupg"
 {has_keys_script('"$work/gnupg"', keyring)} || exit {NO_TRUSTED_KEY}
 status=$({DEVICE_GPG} --status-fd 1 --homedir "$work/gnupg" --no-default-keyring --keyring {keyring} \\
   --verify "$work/package.asc" "$work/package" 2>/dev/null) || true
+# A trusted key signed other bytes: usually a signature left from an earlier build.
+if printf '%s\\n' "$status" | grep -q '^\\[GNUPG:\\] BADSIG '; then exit {CHANGED_PACKAGE}; fi
 # One valid signature over the exact bytes (class 00) and nothing bad.
 signer=$(printf '%s\\n' "$status" | awk '$1 == "[GNUPG:]" && $2 == "VALIDSIG" && $11 == "00" {{n++; f = ($12 != "" ? $12 : $3)}} END {{if (n == 1) print f}}')
 if [ -z "$signer" ] || printf '%s\\n' "$status" | grep -Eq '^\\[GNUPG:\\] (BADSIG|ERRSIG|NO_PUBKEY|EXPSIG|EXPKEYSIG|REVKEYSIG)'; then
@@ -1033,6 +1048,9 @@ def command_deploy(options: argparse.Namespace) -> None:
         code = run_remote(options, remote, stdin=stream, check=False)
     if code == NO_TRUSTED_KEY:
         fail(f"the device trusts no signing key yet; register yours first: onekvm-ext trust {options.host}")
+    if code == CHANGED_PACKAGE:
+        fail(f"{signature.name} does not match {package.name}; sign the package again: "
+             f"onekvm-ext sign {package}")
     if code == UNTRUSTED_SIGNATURE:
         fail(f"the device does not trust the key that signed {package.name}; register it with "
              f"onekvm-ext trust {options.host} [public key file]")

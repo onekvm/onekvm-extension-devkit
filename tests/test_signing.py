@@ -12,6 +12,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -89,7 +90,7 @@ class SigningTests(unittest.TestCase):
         self.trust()
         package, signature = self.package()
         package.write_bytes(b"changed")
-        self.assertEqual(self.deploy(package, signature).returncode, self.tool.UNTRUSTED_SIGNATURE)
+        self.assertEqual(self.deploy(package, signature).returncode, self.tool.CHANGED_PACKAGE)
         self.use_home("someone-else")
         package, signature = self.package()
         self.assertEqual(self.deploy(package, signature).returncode, self.tool.UNTRUSTED_SIGNATURE)
@@ -106,6 +107,39 @@ class SigningTests(unittest.TestCase):
         self.assertFalse(self.device.exists())
         self.assertEqual(self.deploy(package, signature).returncode, self.tool.NO_TRUSTED_KEY)
         self.assertFalse(self.calls.exists())
+
+    def test_device_reports_unknown_fingerprints_and_empty_keyrings(self):
+        self.trust()
+        result = self.device_run(self.tool.keys_script("0" * 40, str(self.device)), b"")
+        self.assertEqual(result.returncode, 3)
+        self.assertIn("is not registered", result.stderr.decode())
+        (self.device / "trusted.kbx").write_bytes(b"")
+        self.assertEqual(self.device_run(self.tool.keys_script("import", str(self.device)), b"not a key").returncode, 2)
+        result = self.device_run(self.tool.keys_script("list", str(self.device)), b"")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("trusts no onekvm-ext signing key", result.stdout.decode())
+
+    @unittest.skipIf(shutil.which("busybox") is None, "needs BusyBox sh")
+    def test_signal_during_install_removes_the_marker_and_the_package(self):
+        self.trust()
+        package, signature = self.package()
+        fake = Path(self.env["PATH"].split(":")[0]) / "onekvm-extension"
+        fake.write_text('#!/bin/sh\ntouch "$CALLS.started"; sleep 2\n')
+        script = self.tool.deploy_script("notes", True, signature.read_text(), str(self.device), str(self.marker))
+        process = subprocess.Popen(["busybox", "sh", "-c", script], stdin=subprocess.PIPE, env=self.env,
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        process.stdin.write(package.read_bytes())
+        process.stdin.close()
+        started = Path(f"{self.calls}.started")
+        for _ in range(100):
+            if started.exists():
+                break
+            time.sleep(0.05)
+        self.assertTrue(self.marker.exists())
+        process.terminate()
+        process.wait(timeout=10)
+        self.assertFalse(self.marker.exists())
+        self.assertEqual([path.name for path in self.device.iterdir()], ["trusted.kbx"])
 
     def test_device_with_an_empty_keyring_trusts_no_key(self):
         fingerprint = self.trust()

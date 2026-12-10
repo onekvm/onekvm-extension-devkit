@@ -39,6 +39,10 @@ def run(*arguments, cwd=None, env=None, stdin=None):
                           text=True, capture_output=True, check=False)
 
 
+# pack signs every package.
+needs_gpg = unittest.skipIf(shutil.which("gpg") is None, "pack needs GnuPG")
+
+
 class ScaffoldTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="onekvm-ext-test-")
@@ -47,8 +51,9 @@ class ScaffoldTests(unittest.TestCase):
         # pack signs its packages: keep the test key out of the user's home.
         os.environ["ONEKVM_EXT_HOME"] = str(self.directory / "keys")
         self.addCleanup(os.environ.pop, "ONEKVM_EXT_HOME", None)
-        self.addCleanup(subprocess.run, ["gpgconf", "--homedir", str(self.directory / "keys/gnupg"), "--kill", "all"],
-                        capture_output=True, check=False)
+        if shutil.which("gpgconf"):
+            self.addCleanup(subprocess.run, ["gpgconf", "--homedir", str(self.directory / "keys/gnupg"), "--kill", "all"],
+                            capture_output=True, check=False)
 
     def new(self, name, *options):
         target = self.directory / name
@@ -274,6 +279,7 @@ class ScaffoldTests(unittest.TestCase):
     def pack(self, target, *options):
         return run(TOOL, "pack", target, "-o", self.directory / "out", *options)
 
+    @needs_gpg
     def test_pack_builds_one_package_for_every_machine(self):
         target = self.new("onekvm-extension-notes", "--name", "Notes")
         result = self.pack(target, "--release")
@@ -311,6 +317,7 @@ class ScaffoldTests(unittest.TestCase):
         self.assertEqual(Validator(manifest, arch_independent=True).validate(), [])
         self.assertIn("missing required fields: architecture", Validator(manifest).validate())
 
+    @needs_gpg
     def test_pack_gives_each_development_package_a_newer_version(self):
         target = self.new("onekvm-extension-notes")
         result = self.pack(target)
@@ -320,6 +327,7 @@ class ScaffoldTests(unittest.TestCase):
         self.assertEqual(second.returncode, 0, second.stderr)
         self.assertNotEqual(second.stdout, result.stdout)
 
+    @needs_gpg
     def test_pack_refuses_what_needs_the_build_environment(self):
         result = self.pack(self.new("onekvm-extension-panel", "--screen-app"))
         self.assertNotEqual(result.returncode, 0)
@@ -349,6 +357,7 @@ class ScaffoldTests(unittest.TestCase):
         calls = self.directory / "npm-calls"
         return {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "NPM_CALLS": str(calls)}, calls
 
+    @needs_gpg
     def test_vite_page_is_built_by_make_install(self):
         target = self.new("onekvm-extension-panel", "--vite")
         self.check(target)
@@ -383,6 +392,7 @@ class ScaffoldTests(unittest.TestCase):
             page = archive.extractfile("./data/onekvm/apps/panel/0.1.0/web/page.js").read().decode()
         self.assertIn("register('panel'", page)
 
+    @needs_gpg
     def test_examples_without_native_code_pack(self):
         env, _ = self.fake_npm()
         tool = load_tool()
