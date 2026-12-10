@@ -963,6 +963,55 @@ onekvm-extension status {shlex.quote(ident)}
 """
 
 
+# How a coding agent explains things to this user: chosen once, kept for later sessions.
+EXPLAIN_LEVELS = {
+    "simple": ("Simply, without technical words",
+               "Explain like to a five-year-old (ELI5): everyday words, short sentences, one idea at a time. "
+               "Say what things mean for the user, not how they work inside: \"the extension may connect to "
+               "other computers on your network\", not \"it needs the network permission\". Explain a "
+               "technical word you cannot avoid, such as SSH key or IP address, in a few words the first time, "
+               "with an everyday comparison if it helps."),
+    "medium": ("With some technical words",
+               "The user knows computers and some programming, but not OneKVM or Linux internals. Use common "
+               "technical words. Explain OneKVM and Linux terms, such as manifest, IPK, SSH key, permission or "
+               "service, in a few words the first time, and say what each point means for the user."),
+    "technical": ("Technically, as to a developer",
+                  "The user is a developer. Be brief and precise, and use the proper terms, such as manifest "
+                  "fields, permissions, systemd units or cgroups, without explaining them."),
+}
+EXPLAIN_ALWAYS = ("At every level: talk in the user's language; keep commands, file names and menu paths exact so "
+                  "the user can copy them; when you ask something, say why and what each answer does; when "
+                  "something fails, first say what happened and what you will do next, then show error text.")
+
+
+def explain_path() -> Path:
+    return ext_home() / "explain"
+
+
+def command_explain(options: argparse.Namespace) -> None:
+    path = explain_path()
+    if options.level:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(options.level + "\n", encoding="utf-8")
+        level = options.level
+    else:
+        try:
+            level = path.read_text(encoding="utf-8").strip()
+        except FileNotFoundError:
+            level = ""
+    if level not in EXPLAIN_LEVELS:
+        print("The user has not chosen how to explain things yet. Ask them with these answers, "
+              "then save the answer with onekvm-ext explain <level>:")
+        for name, (label, _) in EXPLAIN_LEVELS.items():
+            print(f"  {name}: {label}")
+        print("Until then, explain simply.")
+        return
+    label, guidance = EXPLAIN_LEVELS[level]
+    print(f"Explanation level: {level} ({label}).")
+    print(guidance)
+    print(EXPLAIN_ALWAYS)
+
+
 def command_key(options: argparse.Namespace) -> None:
     fingerprint = signing_key()
     sys.stdout.buffer.write(gpg("--armor", "--export", fingerprint))
@@ -1613,6 +1662,11 @@ def main() -> None:
     pack.add_argument("--release", action="store_true",
                       help="use the plain version; by default each package gets a newer development version")
     pack.set_defaults(handler=command_pack)
+
+    explain = commands.add_parser("explain", help="show or set how coding agents explain things to you")
+    explain.add_argument("level", nargs="?", choices=list(EXPLAIN_LEVELS),
+                         help="simple, medium or technical; without it, show the current level")
+    explain.set_defaults(handler=command_explain)
 
     key = commands.add_parser("key", help="print your package signing public key, creating the key on first use")
     key.set_defaults(handler=command_key)
