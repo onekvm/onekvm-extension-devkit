@@ -13,5 +13,16 @@ new instance, while opening it twice focuses the existing instance. Unsaved
 settings use the host's save/discard/cancel dialog.
 
 See [Toolbox API v1](https://github.com/onekvm/onekvm-ui/blob/master/docs/extension-toolbox-v1.md) for the
-registration contract. This source is packaged by the devkit layer's
-`onekvm-extension-example-toolbox` recipe.
+registration contract.
+
+Package and install it from the devkit checkout. The package is the same for
+every machine:
+
+```sh
+tools/onekvm-ext trust root@<device IP>    # once per device
+ipk=$(tools/onekvm-ext pack examples/toolbox)
+tools/onekvm-ext deploy root@<device IP> "$ipk"
+```
+
+The devkit layer's `onekvm-extension-example-toolbox` recipe builds the same
+package with `onekvm-distro`.

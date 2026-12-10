@@ -1,0 +1,12 @@
+/* SPDX-License-Identifier: MIT */
+/* Styles apply to the whole web UI while the page is open: keep the ext-example-system-info- prefix. */
+.ext-example-system-info-page { display: grid; gap: 16px; max-width: 640px; }
+.ext-example-system-info-tiles { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.ext-example-system-info-tile { display: grid; gap: 6px; padding: 12px 14px; border: 1px solid var(--n-border-color, rgba(128, 128, 128, 0.25)); border-radius: 8px; }
+.ext-example-system-info-tile > span { font-size: 13px; opacity: 0.75; }
+.ext-example-system-info-tile > strong { font-size: 22px; font-variant-numeric: tabular-nums; }
+.ext-example-system-info-tile > small { font-size: 12px; opacity: 0.75; }
+.ext-example-system-info-kernel { margin: 0; font-size: 13px; opacity: 0.75; }
+.ext-example-system-info-row { display: flex; align-items: end; gap: 12px; flex-wrap: wrap; }
+.ext-example-system-info-row label { display: grid; gap: 7px; }
+.ext-example-system-info-row label > span { font-size: 13px; font-weight: 600; }

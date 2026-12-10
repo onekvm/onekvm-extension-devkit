@@ -1,6 +1,8 @@
-PREFIX ?= /usr/local
+# onekvm-ext pack and the OE recipe call these targets with VERSION, ARCH,
+# DESTDIR and PREFIX.
+VERSION ?= 1.0.0
+PREFIX ?= /data/onekvm/apps/example-static-page/$(VERSION)
 DESTDIR ?=
-VERSION ?= 0.0.0-dev
 ARCH ?= unknown
 PYTHON ?= python3
 VALIDATOR ?= ../../skills/onekvm-extension-create/scripts/validate_manifest.py
@@ -10,7 +12,7 @@ VALIDATOR ?= ../../skills/onekvm-extension-create/scripts/validate_manifest.py
 all:
 
 test:
-	$(PYTHON) $(VALIDATOR) manifest.json.in --version $(VERSION) --arch $(ARCH)
+	$(PYTHON) $(VALIDATOR) manifest.json.in --version $(VERSION)
 	./bin/onekvm-example-static-page --health
 
 install:

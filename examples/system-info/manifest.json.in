@@ -1,0 +1,63 @@
+{
+  "manifest_version": 1,
+  "id": "example-system-info",
+  "i18n": {
+    "default": {
+      "name": "System Info",
+      "description": "Shows the uptime, load and memory of the device."
+    },
+    "zh": {
+      "name": "系统信息",
+      "description": "显示设备的运行时间、负载和内存。"
+    },
+    "zh-TW": {
+      "name": "系統資訊",
+      "description": "顯示裝置的執行時間、負載和記憶體。"
+    }
+  },
+  "version": "@VERSION@",
+  "api_version": 2,
+  "architecture": "@ARCH@",
+  "kind": "service",
+  "author": "OneKVM",
+  "homepage": "https://github.com/onekvm/onekvm-extension-devkit",
+  "permissions": [],
+  "capabilities": [],
+  "default_enabled": true,
+  "icon": {"source": "lucide", "name": "gauge"},
+  "page": {
+    "title": "System Info",
+    "renderer": "vue",
+    "entrypoint": "web/page.js",
+    "icon": {"source": "lucide", "name": "gauge"}
+  },
+  "methods": [
+    {"name": "overview", "command": ["bin/onekvm-example-system-info", "overview"]}
+  ],
+  "settings_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["refresh_seconds"],
+    "properties": {
+      "refresh_seconds": {
+        "type": "integer",
+        "title": "Refresh every (seconds)",
+        "default": 10,
+        "minimum": 5,
+        "maximum": 60,
+        "i18n": {
+          "default": "Refresh every (seconds)",
+          "zh": "刷新间隔（秒）",
+          "zh-TW": "重新整理間隔（秒）"
+        }
+      }
+    }
+  },
+  "secret_fields": [],
+  "resource_limits": {
+    "memory_max": "8M",
+    "cpu_quota": "5%",
+    "tasks_max": 8,
+    "limit_nofile": 32
+  }
+}

@@ -1,0 +1,31 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Command methods for example-system-info. The extension host runs one method
+# per process inside the extension sandbox, writes the JSON request to stdin and
+# returns the single JSON value printed on stdout. Diagnostics go to stderr.
+set -eu
+
+# Prints a value as a JSON string.
+json_string() {
+    printf '"%s"' "$(printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g')"
+}
+
+overview() {
+    read -r uptime _ </proc/uptime
+    read -r load1 load5 load15 _ </proc/loadavg
+    memory=$(awk '$1 == "MemTotal:" {t = $2} $1 == "MemAvailable:" {a = $2}
+        END {printf "{\"total_kb\":%d,\"available_kb\":%d}", t, a}' /proc/meminfo)
+    cpus=$(grep -c '^processor' /proc/cpuinfo || true)
+    printf '{"kernel":%s,"machine":%s,"cpus":%d,"uptime_seconds":%d,"load":[%s,%s,%s],"memory":%s}\n' \
+        "$(json_string "$(uname -r)")" "$(json_string "$(uname -m)")" "${cpus:-0}" "${uptime%%.*}" \
+        "$load1" "$load5" "$load15" "$memory"
+}
+
+case ${1:-} in
+overview) ;;
+*) echo "usage: onekvm-example-system-info overview" >&2; exit 2 ;;
+esac
+
+# Consume the request even when the method takes no arguments.
+cat >/dev/null
+overview

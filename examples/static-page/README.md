@@ -13,14 +13,18 @@ The read-only `service_enabled: false` setting tells the host not to start the
 placeholder entrypoint. The executable remains required by the manifest and is
 used for the health check.
 
-Test and stage it locally:
+Test it, then package and install it from the devkit checkout. The package
+is the same for every machine:
 
 ```sh
-make test
-make install DESTDIR="$PWD/stage" PREFIX=/data/onekvm/apps/example-static-page/1.0.0 \
-  VERSION=1.0.0 ARCH=x86_64
+make -C examples/static-page test
+tools/onekvm-ext trust root@<device IP>    # once per device
+ipk=$(tools/onekvm-ext pack examples/static-page)
+tools/onekvm-ext deploy root@<device IP> "$ipk"
 ```
 
-After installation and enablement on OneKVM, the page appears in Advanced
-Settings. The declared `session` route is also available below
-`/api/plugins/example-static-page/` to authenticated users.
+The devkit layer's `onekvm-extension-example-static-page` recipe builds the
+same package with `onekvm-distro`.
+
+The page appears in Advanced Settings. The declared `session` route is also
+available below `/api/plugins/example-static-page/` to authenticated users.

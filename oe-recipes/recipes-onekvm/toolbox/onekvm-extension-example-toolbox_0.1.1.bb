@@ -14,8 +14,7 @@ OPKGBUILDCMD = "opkg-build -Z gzip"
 do_configure[noexec] = "1"
 do_compile[noexec] = "1"
 do_install() {
-    install -Dm0755 ${S}/examples/toolbox/bin/onekvm-example-toolbox ${D}${ONEKVM_EXTENSION_ROOT}/bin/onekvm-example-toolbox
-    install -Dm0644 ${S}/examples/toolbox/web/settings.js ${D}${ONEKVM_EXTENSION_ROOT}/web/settings.js
-    install -Dm0644 ${S}/examples/toolbox/web/counter.js ${D}${ONEKVM_EXTENSION_ROOT}/web/counter.js
-    sed -e 's/@VERSION@/${PV}/g' -e 's/@ARCH@/${TARGET_ARCH}/g' ${S}/examples/toolbox/manifest.json.in > ${D}${ONEKVM_EXTENSION_ROOT}/manifest.json
+    oe_runmake -C ${S}/examples/toolbox install \
+        DESTDIR=${D} PREFIX=${ONEKVM_EXTENSION_ROOT} \
+        VERSION=${PV} ARCH=${TARGET_ARCH}
 }

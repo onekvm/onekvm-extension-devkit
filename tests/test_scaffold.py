@@ -383,6 +383,38 @@ class ScaffoldTests(unittest.TestCase):
             page = archive.extractfile("./data/onekvm/apps/panel/0.1.0/web/page.js").read().decode()
         self.assertIn("register('panel'", page)
 
+    def test_examples_without_native_code_pack(self):
+        env, _ = self.fake_npm()
+        tool = load_tool()
+        expected = {
+            "static-page": ("1.0.0", {"bin/onekvm-example-static-page", "manifest.json", "web/app.js",
+                                      "web/index.html"}),
+            "toolbox": ("0.1.1", {"bin/onekvm-example-toolbox", "manifest.json", "web/counter.js",
+                                  "web/settings.js"}),
+            "system-info": ("0.1.0", {"bin/onekvm-example-system-info", "manifest.json", "web/page.js"}),
+        }
+        for name, (version, files) in expected.items():
+            with self.subTest(name):
+                source = self.directory / "examples" / name
+                shutil.copytree(ROOT / "examples" / name, source,
+                                ignore=shutil.ignore_patterns("node_modules", "dist", "build"))
+                result = run(TOOL, "pack", source, "-o", self.directory / "out", "--release", env=env)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                members = tool.ar_members(Path(result.stdout.strip()).read_bytes())
+                prefix = f"./data/onekvm/apps/example-{name}/{version}/"
+                with tarfile.open(fileobj=io.BytesIO(members["data.tar.gz"])) as archive:
+                    found = {entry.name.removeprefix(prefix) for entry in archive.getmembers()
+                             if entry.isfile()}
+                self.assertEqual(found, files)
+
+    def test_vite_example_matches_the_template(self):
+        example = ROOT / "examples/system-info"
+        template = ROOT / "templates/web-vite"
+        self.assertTrue(filecmp.cmp(example / "vite.config.js", template / "vite.config.js", shallow=False))
+        for name in ("package.json", "package-lock.json"):
+            expected = (template / name).read_text().replace("__ID__", "example-system-info")
+            self.assertEqual((example / name).read_text(), expected, name)
+
     def test_check_wants_a_lockfile_and_the_web_class(self):
         target = self.new("onekvm-extension-panel", "--vite")
         (target / "package-lock.json").unlink()

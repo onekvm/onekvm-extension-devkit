@@ -24,3 +24,26 @@ ctest --test-dir build --output-on-failure
 
 The worker reads `$ONEKVM_EXTENSION_CONFIG/config.json`, writes its configured
 message to stdout at the selected interval, and exits cleanly on SIGTERM.
+
+## Try it on your device
+
+The program is native code, so build the IPK for the device's machine with
+`onekvm-distro` and the devkit layer's
+`onekvm-extension-example-controller-service` recipe. From the devkit
+checkout, next to `onekvm-distro`:
+
+```sh
+tools/onekvm-ext register . --key devkit
+cd ../onekvm-distro
+ONEKVM_DEBUG_WORKTREES=onekvm-extension-devkit \
+  make ONEKVM_MACHINE=<machine> build extension onekvm-extension-example-controller-service
+cd ../onekvm-extension-devkit
+tools/onekvm-ext trust root@<device IP>    # once per device
+tools/onekvm-ext deploy root@<device IP> <path to the IPK>
+tools/onekvm-ext invoke root@<device IP> example-controller-service ping
+tools/onekvm-ext logs root@<device IP> example-controller-service
+```
+
+`make config show` in `onekvm-distro` prints the build directory; the IPK is
+in `<build directory>/tmp/deploy/ipk/<package architecture>/`. Open
+**Plugins → Controller Service Example** in the web UI.
