@@ -11,6 +11,10 @@ The full guide is `docs/en/screen.md`; a working App is
 https://github.com/onekvm/onekvm-screen-display/blob/main/docs/extension-points.md
 and `packages/screen-ui/README.md` in the same repository.
 
+Explain things to the user like to a five-year-old (ELI5): everyday words,
+short sentences, and what it means for them. Keep commands, file names and
+menu paths exact.
+
 ## Shape
 
 - `screen-app/Makefile` includes `$(SCREEN_UI)/screen-app.mk`;

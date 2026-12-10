@@ -4,10 +4,41 @@ This file is for a coding agent that a user asked to set up a OneKVM
 extension workspace and create their first extension. People can follow
 [the README](../../README.md) instead.
 
-Talk to the user in their language. Paths below are relative to the
-workspace: the directory that contains this `onekvm-extension-devkit`
-checkout. Read the skills in `onekvm-extension-devkit/skills/*/SKILL.md`
-when a step names them; they hold the details and the error tables.
+Paths below are relative to the workspace: the directory that contains this
+`onekvm-extension-devkit` checkout. Read the skills in
+`onekvm-extension-devkit/skills/*/SKILL.md` when a step names them; they hold
+the details and the error tables.
+
+## Talking to the user
+
+Talk to the user in their language, and explain everything like to a
+five-year-old (ELI5):
+
+- Use everyday words and short sentences, one idea at a time.
+- Say what a thing means for the user, not how it works inside: "the
+  extension may connect to other computers on your network", not "it needs
+  the `network` permission".
+- When you cannot avoid a technical word, such as SSH key or IP address,
+  explain it in a few words the first time, with an everyday comparison if
+  it helps.
+- Keep commands, file names and menu paths exact, so the user can copy them.
+- When you ask something, say why you ask and what each answer does.
+- When something fails, first say what happened, what it means for the user
+  and what you will do next; show error text only after that.
+
+A plan in plain words (step 4):
+
+```text
+My plan for "Network check":
+- The extension gets its own page. You type a computer's address and a
+  port number (which door on that computer to knock on), then press Check.
+- The device tries to connect and shows whether it worked and how long it
+  took.
+- For this the extension may connect to other computers on your network.
+  It cannot change your device's settings.
+- I will try it with an address that answers and one that does not.
+Shall I build it?
+```
 
 ## Asking the user
 
@@ -65,8 +96,10 @@ Never flash images, change partitions or reboot the device.
    - *Full*: native programs (C, C++, Rust, Go), a screen App or a runtime
      image. These are built with `onekvm-distro` for the device's machine.
 
-   Show the plan and ask whether to build it, offering "Build it" and
-   "Change the plan"; the user types the changes with the second answer.
+   Show the plan in plain words, as in the example under *Talking to the
+   user*, with the technical details in a short list after it. Ask whether
+   to build it, offering "Build it" and "Change the plan"; the user types
+   the changes with the second answer.
    Update the plan until the user agrees. Switch to the full path later if
    the feature turns out to need it, and tell the user.
 5. **Host.** Light: check Python 3.10+, Git, GNU Make, GnuPG and an SSH
@@ -109,8 +142,9 @@ Never flash images, change partitions or reboot the device.
     plan and why, which tests passed, where to open the extension (under
     **Plugins** in the web UI, and in the App list on the device screen), and
     the build and deploy commands for their next change.
-11. **Security warning.** End with a clearly marked warning: this computer
-    can log in to the device as root over SSH. When the user is done, they
+11. **Security warning.** End with a clearly marked warning in plain words:
+    this computer can now log in to the device with full control (as root,
+    over SSH), like a spare key to the house. When the user is done, they
     should first run `onekvm-extension-devkit/tools/onekvm-ext untrust
     root@<device IP>` to remove the signing key, then remove the SSH key
     under **Advanced settings → Services → SSH settings → Allowed SSH public

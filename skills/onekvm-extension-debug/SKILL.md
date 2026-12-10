@@ -9,6 +9,12 @@ Paths are relative to the devkit root (the checkout with `tools/onekvm-ext`).
 The full guide is `docs/en/debugging.md`. `<dest>` is an SSH destination such
 as `root@<device IP>`; add `-p`/`-i` after the subcommand when needed.
 
+Explain things to the user like to a five-year-old (ELI5): everyday words,
+short sentences, and what it means for them. Keep commands, file names and
+menu paths exact.
+When something fails, first say what happened and what you will do next;
+show error text only after that.
+
 ## Before you start
 
 - The user's SSH public key must be in the web UI under

@@ -9,6 +9,10 @@ Paths are relative to the devkit root: the `onekvm-extension-devkit`
 checkout that contains `tools/onekvm-ext`. The full guide is
 `docs/en/environment.md`.
 
+Explain things to the user like to a five-year-old (ELI5): everyday words,
+short sentences, and what it means for them. Keep commands, file names and
+menu paths exact.
+
 ## Without the build environment
 
 A web page with shell commands or shell services needs no `onekvm-distro`:
