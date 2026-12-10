@@ -199,7 +199,7 @@ API v2 打包检查会拒绝未知顶层字段。
 
 静态贡献服务须声明至少一项且均不含 `method` 的贡献，并且没有进程、沙箱访问、运行时身份或镜像、后端钩子和 Web 集成，此时可省略 `entrypoint`、`resource_limits` 和 `healthcheck`。纯浏览器 `service` 要将 `service_enabled` 锁定为只读 `false`，声明 `page`、`toolbar`、`toolbox`、`shell` 或 `console`，且没有权限、能力、模块、方法、控制器、服务、钩子、路由、套接字激活、设置重载或输出、视频、认证提供方和目录，此时可省略 `resource_limits` 和 `healthcheck`。纯浏览器 `service` 仍须打包一个空操作 `entrypoint`。
 
-`runtime_identity: "dedicated"` 为宿主管理的非特权 API v2 扩展提供专用用户和组。加入 `onekvm-extension-dedicated-account` 依赖。`runtime_image` 由 OE 运行时镜像类生成，形式为 `{"path":"runtime/<id>.raw","sha256":"<lowercase SHA-256>"}`，需要由宿主管理并在沙箱内运行的可执行文件。这两项声明均与 `host-root`、`host-unrestricted`、`container-admin` 和自带 `unit` 的服务互斥。 [运行时身份](https://github.com/onekvm/onekvm-extension-host/blob/main/docs/extension-runtime-identity.md) · [运行时镜像](https://github.com/onekvm/onekvm-extension-host/blob/main/docs/extension-runtime-image-v1.md)
+`runtime_identity: "dedicated"` 为宿主管理的非特权 API v2 扩展提供专用用户和组。加入 `onekvm-extension-dedicated-account` 依赖。仅提供命令方法的扩展可以列出单独打包的 systemd 单元，该单元自行指定账户。列出此类单元或声明 Unix 路由时，加入 `onekvm-extension-dedicated-ipc` 依赖。`runtime_image` 由 OE 运行时镜像类生成，形式为 `{"path":"runtime/<id>.raw","sha256":"<lowercase SHA-256>"}`，需要由宿主管理并在沙箱内运行的可执行文件，与自带 `unit` 的服务互斥。这两项声明均与 `host-root`、`host-unrestricted` 和 `container-admin` 互斥。 [运行时身份](https://github.com/onekvm/onekvm-extension-host/blob/main/docs/extension-runtime-identity.md) · [运行时镜像](https://github.com/onekvm/onekvm-extension-host/blob/main/docs/extension-runtime-image-v1.md)
 
 ## Web 界面与路由
 
