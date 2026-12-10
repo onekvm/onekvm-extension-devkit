@@ -2,6 +2,10 @@
 
 English | [简体中文](README.zh-CN.md)
 
+Build extensions (plugins) for OneKVM devices. An extension is an IPK package
+that can add a page to the web UI, commands, background services, Apps on the
+device screen, or a network service that uses OneKVM video and audio.
+
 ## Start with a coding agent
 
 Open Claude Code, Codex or another coding agent in an empty directory and
@@ -12,7 +16,7 @@ Clone https://github.com/onekvm/onekvm-extension-devkit.git, then read and follo
 ```
 
 The agent asks what you want to build and for access to your device, then
-works out the rest.
+does the rest.
 
 > [!WARNING]
 > Development gives your computer root SSH access to the device. When you are
@@ -20,61 +24,37 @@ works out the rest.
 > Allowed SSH public keys**. If you no longer need SSH, stop it and turn off
 > **Start at boot** under **Advanced settings → Services**.
 
-## What's here
-
-Tools, templates, examples, guides and agent skills for building OneKVM
-extensions (plugins).
-
-An extension is an IPK package. Its `manifest.json` declares what it adds:
-
-| Part | What it is |
-| --- | --- |
-| Web page | A page in the OneKVM web UI |
-| Command methods | Short commands called by the page, the screen or the API |
-| Service or controller | A long-running process |
-| Screen App, widget or home | Content on the device screen |
-| Protocol | A network service that uses OneKVM audio and video |
-
-| Path | Content |
-| --- | --- |
-| [`tools/onekvm-ext`](tools/onekvm-ext) | Create, check, package, install and debug extensions |
-| [`templates/`](templates) | Files used by `onekvm-ext new` |
-| [`examples/hello/`](examples/hello) | Command methods, a settings page and a screen App |
-| [`examples/`](examples) | More examples: static page, toolbox window, controller, runtime image |
-| [`docs/`](docs) | Guides |
-| [`skills/`](skills) | Agent skills |
-| [`oe-recipes/`](oe-recipes) | Recipes that build the examples |
-
 ## Start by hand
 
-Choose by what your extension contains:
-
-| Contains | Build with | You need |
+| Your extension has | Build with | You need |
 | --- | --- | --- |
-| Web page and shell scripts | `onekvm-ext pack`: one IPK for all devices | Python 3.10+, Git, Make, SSH |
-| Native code, a screen App or a runtime image | `onekvm-distro`: one IPK per architecture | x86_64 Linux, Docker or Podman, 100+ GB of disk. The first build takes hours |
+| A web page and shell scripts | `onekvm-ext pack`: one IPK for all devices | Python 3.10+, Git, Make, SSH |
+| Native code, a screen App or a runtime image | `onekvm-distro`: one IPK per architecture | x86_64 Linux, Docker or Podman, 100+ GB of disk; the first build takes hours |
 
-Either way, add your SSH key to the device first: see
-[Debugging](docs/en/debugging.md#prepare-the-device). Remove it when you are
-done, as in the warning above.
+First add your SSH key to the device, as in
+[Debugging](docs/en/debugging.md#prepare-the-device). A new extension is a
+counter; replace it with your feature.
 
 ### Web page and shell
 
 ```sh
 git clone https://github.com/onekvm/onekvm-extension-devkit.git
-onekvm-extension-devkit/tools/onekvm-ext new onekvm-extension-weather \
-  --name Weather --name-zh 天气 --name-zh-tw 天氣
-cd onekvm-extension-weather
+onekvm-extension-devkit/tools/onekvm-ext new onekvm-extension-counter \
+  --name Counter --name-zh 计数器 --name-zh-tw 計數器
+cd onekvm-extension-counter
 T=../onekvm-extension-devkit/tools/onekvm-ext
 ipk=$($T pack .)
 $T deploy root@<device IP> "$ipk"
-$T invoke root@<device IP> weather increment
+$T invoke root@<device IP> counter increment
 ```
 
-Open **Plugins → Weather** in the web UI. After a change, run `pack` and
+Open **Plugins → Counter** in the web UI. After a change, run `pack` and
 `deploy` again.
 
 ### Native code or a screen App
+
+The commands are for NanoKVM Pro. For another device, use its machine and IPK
+path from [Machines](#machines).
 
 1. Set up the workspace:
 
@@ -85,13 +65,14 @@ Open **Plugins → Weather** in the web UI. After a change, run `pack` and
    (cd onekvm-distro && bash tools/setup_env.sh --machine onekvm-nanokvm-pro)
    ```
 
-2. Create the extension and register it:
+2. Create the extension and register it. `--screen-app` adds a screen App;
+   add `--backend c` to write the commands in C.
 
    ```sh
-   onekvm-extension-devkit/tools/onekvm-ext new onekvm-extension-weather \
-     --name Weather --name-zh 天气 --name-zh-tw 天氣 --screen-app
-   cd onekvm-extension-weather
-   git add -A && git commit -m "Create the Weather extension"
+   onekvm-extension-devkit/tools/onekvm-ext new onekvm-extension-counter \
+     --name Counter --name-zh 计数器 --name-zh-tw 計數器 --screen-app
+   cd onekvm-extension-counter
+   git add -A && git commit -m "Create the Counter extension"
    ../onekvm-extension-devkit/tools/onekvm-ext check .
    ../onekvm-extension-devkit/tools/onekvm-ext register .
    ```
@@ -100,23 +81,23 @@ Open **Plugins → Weather** in the web UI. After a change, run `pack` and
 
    ```sh
    cd ../onekvm-distro
-   ONEKVM_DEBUG_WORKTREES=onekvm-extension-weather \
-     make ONEKVM_MACHINE=onekvm-nanokvm-pro build extension weather
+   ONEKVM_DEBUG_WORKTREES=onekvm-extension-counter make build extension counter
    ```
 
 4. Install and try it:
 
    ```sh
    T=../onekvm-extension-devkit/tools/onekvm-ext
-   $T deploy root@<device IP> .oe/build-nanokvm-pro/tmp/deploy/ipk/aarch64_cortex-a53/onekvm-extension-weather_*.ipk
-   $T invoke root@<device IP> weather increment
-   $T logs root@<device IP> weather
+   $T deploy root@<device IP> .oe/build-nanokvm-pro/tmp/deploy/ipk/aarch64_cortex-a53/onekvm-extension-counter_*.ipk
+   $T invoke root@<device IP> counter increment
    ```
 
-   Open **Plugins → Weather** in the web UI and the **Weather** App on the
-   device screen.
+   Open **Plugins → Counter** in the web UI and the **Counter** App on the
+   device screen. After a change, run steps 3 and 4 again.
 
-Run `tools/onekvm-ext --help` for all commands.
+To uninstall, run `ssh root@<device IP> onekvm-extension remove counter`.
+[Debugging](docs/en/debugging.md) covers logs, method calls and screen errors;
+`tools/onekvm-ext --help` lists all commands.
 
 ## Guides
 
@@ -133,13 +114,13 @@ Chinese versions are in [`docs/zh/`](docs/zh).
 
 ## Machines
 
-| Machine (`ONEKVM_MACHINE`) | Devices | IPK directory | Screen |
+| Machine (`ONEKVM_MACHINE`) | Devices | Screen | IPK path in `onekvm-distro` |
 | --- | --- | --- | --- |
-| `onekvm-nanokvm-pro` | NanoKVM Pro Desk | `aarch64_cortex-a53` | 320×172 |
-| `onekvm-nanokvm-go` | NanoKVM Go | `aarch64_cortex-a53` | 284×240 |
-| `onekvm-picokvm` | PicoKVM | `arm_cortex-a7t2hf-neon-vfpv4` | 240×240 |
-| `onekvm-nanokvm` | NanoKVM Cube, NanoKVM PCIe | `riscv64_c906` | None |
-| `onekvm-qemux86-64` | QEMU virtual machine | `x86_64_generic-v3` | None |
+| `onekvm-nanokvm-pro` | NanoKVM Pro Desk | 320×172 | `.oe/build-nanokvm-pro/tmp/deploy/ipk/aarch64_cortex-a53` |
+| `onekvm-nanokvm-go` | NanoKVM Go | 284×240 | `.oe/build-nanokvm-go/tmp/deploy/ipk/aarch64_cortex-a53` |
+| `onekvm-picokvm` | PicoKVM | 240×240 | `.oe/build-picokvm/tmp/deploy/ipk/arm_cortex-a7t2hf-neon-vfpv4` |
+| `onekvm-nanokvm` | NanoKVM Cube, NanoKVM PCIe | None | `.oe/build/tmp/deploy/ipk/riscv64_c906` |
+| `onekvm-qemux86-64` | QEMU virtual machine | None | `.oe/build-qemux86-64/tmp/deploy/ipk/x86_64_generic-v3` |
 
 - Packages from `onekvm-ext pack` install on every machine.
 - NanoKVM Pro and NanoKVM Go use the same IPK.
@@ -166,6 +147,17 @@ echo '/.claude/skills/onekvm-extension-*' >> .git/info/exclude
 Use `.agents/skills/` for Codex and most other agents. The last line keeps
 the links out of Git. Keep the devkit checkout in place; the links point to
 it.
+
+## Repository layout
+
+| Path | Content |
+| --- | --- |
+| [`tools/onekvm-ext`](tools/onekvm-ext) | Create, check, package, install and debug extensions |
+| [`templates/`](templates) | Files used by `onekvm-ext new` |
+| [`examples/`](examples) | Working extensions: command methods with a screen App, static page, toolbox window, controller, runtime image |
+| [`docs/`](docs) | Guides |
+| [`skills/`](skills) | Agent skills |
+| [`oe-recipes/`](oe-recipes) | Recipes that build the examples |
 
 ## License
 

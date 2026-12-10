@@ -2,6 +2,8 @@
 
 [English](README.md) | 简体中文
 
+为 OneKVM 设备开发插件（扩展）。插件是一个 IPK 软件包，可以为 Web 界面添加页面，提供命令、后台服务、设备屏幕上的 App，或使用 OneKVM 音视频的网络服务。
+
 ## 用编码代理开始
 
 在空目录中打开 Claude Code、Codex 或其他编码代理，发送：
@@ -10,64 +12,40 @@
 克隆 https://github.com/onekvm/onekvm-extension-devkit.git，阅读并按其中的 docs/en/agent-setup.md 帮我搭建 OneKVM 插件开发环境，并创建第一个插件。
 ```
 
-代理只问你要做什么、要设备的访问权限，其余由它自己查看和完成。
+代理只问你要做什么、要设备的访问权限，其余由它完成。
 
 > [!WARNING]
 > 开发期间，你的电脑可以用 root 身份通过 SSH 登录设备。完成后，请在
 > **高级设置 → 服务 → SSH 设置 → 允许的 SSH 公钥** 中删除你的公钥。
 > 如果不再需要 SSH，请在 **高级设置 → 服务** 中停止 SSH 并关闭 **开机启动**。
 
-## 包含什么
-
-开发 OneKVM 插件所需的工具、模板、示例、指南和代理技能。
-
-插件是一个 IPK 软件包，由 `manifest.json` 声明它提供的功能：
-
-| 组成 | 说明 |
-| --- | --- |
-| Web 页面 | OneKVM Web 界面中的页面 |
-| 命令方法 | 供页面、屏幕或 API 调用的短命令 |
-| 服务或控制器 | 常驻进程 |
-| 屏幕 App、小组件或主屏 | 设备屏幕上的内容 |
-| 协议 | 使用 OneKVM 音视频的网络服务 |
-
-| 路径 | 内容 |
-| --- | --- |
-| [`tools/onekvm-ext`](tools/onekvm-ext) | 创建、检查、打包、安装和调试插件 |
-| [`templates/`](templates) | `onekvm-ext new` 使用的模板 |
-| [`examples/hello/`](examples/hello) | 命令方法、设置页面和屏幕 App |
-| [`examples/`](examples) | 更多示例：静态页面、工具箱窗口、控制器、运行时镜像 |
-| [`docs/`](docs) | 指南 |
-| [`skills/`](skills) | 代理技能 |
-| [`oe-recipes/`](oe-recipes) | 构建示例的配方 |
-
 ## 手动开始
-
-按插件内容选择构建方式：
 
 | 插件内容 | 构建方式 | 需要 |
 | --- | --- | --- |
 | Web 页面和 Shell 脚本 | `onekvm-ext pack`：一个 IPK 适用所有设备 | Python 3.10+、Git、Make、SSH |
-| 原生代码、屏幕 App 或运行时镜像 | `onekvm-distro`：每种架构一个 IPK | x86_64 Linux、Docker 或 Podman、100 GB 以上磁盘。首次构建需要数小时 |
+| 原生代码、屏幕 App 或运行时镜像 | `onekvm-distro`：每种架构一个 IPK | x86_64 Linux、Docker 或 Podman、100 GB 以上磁盘；首次构建需要数小时 |
 
-两种方式都要先把 SSH 公钥添加到设备，见[实机调试](docs/zh/debugging.md#准备设备)。完成后按上方警告删除公钥。
+先把 SSH 公钥添加到设备，见[实机调试](docs/zh/debugging.md#准备设备)。新建的插件是一个计数器，把它改成你要的功能即可。
 
 ### Web 页面和 Shell
 
 ```sh
 git clone https://github.com/onekvm/onekvm-extension-devkit.git
-onekvm-extension-devkit/tools/onekvm-ext new onekvm-extension-weather \
-  --name Weather --name-zh 天气 --name-zh-tw 天氣
-cd onekvm-extension-weather
+onekvm-extension-devkit/tools/onekvm-ext new onekvm-extension-counter \
+  --name Counter --name-zh 计数器 --name-zh-tw 計數器
+cd onekvm-extension-counter
 T=../onekvm-extension-devkit/tools/onekvm-ext
 ipk=$($T pack .)
 $T deploy root@<device IP> "$ipk"
-$T invoke root@<device IP> weather increment
+$T invoke root@<device IP> counter increment
 ```
 
-在 Web 界面中打开 **插件 → 天气**。修改后重新运行 `pack` 和 `deploy`。
+在 Web 界面中打开 **插件 → 计数器**。修改后重新运行 `pack` 和 `deploy`。
 
 ### 原生代码或屏幕 App
+
+以下命令以 NanoKVM Pro 为例。其他设备请换成[机型](#机型)表中对应的机型和 IPK 路径。
 
 1. 搭建工作区：
 
@@ -78,13 +56,13 @@ $T invoke root@<device IP> weather increment
    (cd onekvm-distro && bash tools/setup_env.sh --machine onekvm-nanokvm-pro)
    ```
 
-2. 创建并注册插件：
+2. 创建并注册插件。`--screen-app` 添加屏幕 App；加上 `--backend c` 可用 C 编写命令。
 
    ```sh
-   onekvm-extension-devkit/tools/onekvm-ext new onekvm-extension-weather \
-     --name Weather --name-zh 天气 --name-zh-tw 天氣 --screen-app
-   cd onekvm-extension-weather
-   git add -A && git commit -m "Create the Weather extension"
+   onekvm-extension-devkit/tools/onekvm-ext new onekvm-extension-counter \
+     --name Counter --name-zh 计数器 --name-zh-tw 計數器 --screen-app
+   cd onekvm-extension-counter
+   git add -A && git commit -m "Create the Counter extension"
    ../onekvm-extension-devkit/tools/onekvm-ext check .
    ../onekvm-extension-devkit/tools/onekvm-ext register .
    ```
@@ -93,22 +71,20 @@ $T invoke root@<device IP> weather increment
 
    ```sh
    cd ../onekvm-distro
-   ONEKVM_DEBUG_WORKTREES=onekvm-extension-weather \
-     make ONEKVM_MACHINE=onekvm-nanokvm-pro build extension weather
+   ONEKVM_DEBUG_WORKTREES=onekvm-extension-counter make build extension counter
    ```
 
 4. 安装并试用：
 
    ```sh
    T=../onekvm-extension-devkit/tools/onekvm-ext
-   $T deploy root@<device IP> .oe/build-nanokvm-pro/tmp/deploy/ipk/aarch64_cortex-a53/onekvm-extension-weather_*.ipk
-   $T invoke root@<device IP> weather increment
-   $T logs root@<device IP> weather
+   $T deploy root@<device IP> .oe/build-nanokvm-pro/tmp/deploy/ipk/aarch64_cortex-a53/onekvm-extension-counter_*.ipk
+   $T invoke root@<device IP> counter increment
    ```
 
-   在 Web 界面中打开 **插件 → 天气**，在设备屏幕上打开 **天气** App。
+   在 Web 界面中打开 **插件 → 计数器**，在设备屏幕上打开 **计数器** App。修改后重新执行第 3、4 步。
 
-运行 `tools/onekvm-ext --help` 查看所有命令。
+卸载：`ssh root@<device IP> onekvm-extension remove counter`。日志、方法调用和屏幕错误见[实机调试](docs/zh/debugging.md)；`tools/onekvm-ext --help` 列出所有命令。
 
 ## 指南
 
@@ -123,13 +99,13 @@ $T invoke root@<device IP> weather increment
 
 ## 机型
 
-| 机型（`ONEKVM_MACHINE`） | 设备 | IPK 目录 | 屏幕 |
+| 机型（`ONEKVM_MACHINE`） | 设备 | 屏幕 | IPK 路径（在 `onekvm-distro` 中） |
 | --- | --- | --- | --- |
-| `onekvm-nanokvm-pro` | NanoKVM Pro Desk | `aarch64_cortex-a53` | 320×172 |
-| `onekvm-nanokvm-go` | NanoKVM Go | `aarch64_cortex-a53` | 284×240 |
-| `onekvm-picokvm` | PicoKVM | `arm_cortex-a7t2hf-neon-vfpv4` | 240×240 |
-| `onekvm-nanokvm` | NanoKVM Cube、NanoKVM PCIe | `riscv64_c906` | 无 |
-| `onekvm-qemux86-64` | QEMU 虚拟机 | `x86_64_generic-v3` | 无 |
+| `onekvm-nanokvm-pro` | NanoKVM Pro Desk | 320×172 | `.oe/build-nanokvm-pro/tmp/deploy/ipk/aarch64_cortex-a53` |
+| `onekvm-nanokvm-go` | NanoKVM Go | 284×240 | `.oe/build-nanokvm-go/tmp/deploy/ipk/aarch64_cortex-a53` |
+| `onekvm-picokvm` | PicoKVM | 240×240 | `.oe/build-picokvm/tmp/deploy/ipk/arm_cortex-a7t2hf-neon-vfpv4` |
+| `onekvm-nanokvm` | NanoKVM Cube、NanoKVM PCIe | 无 | `.oe/build/tmp/deploy/ipk/riscv64_c906` |
+| `onekvm-qemux86-64` | QEMU 虚拟机 | 无 | `.oe/build-qemux86-64/tmp/deploy/ipk/x86_64_generic-v3` |
 
 - `onekvm-ext pack` 生成的软件包可安装在所有机型上。
 - NanoKVM Pro 和 NanoKVM Go 使用同一个 IPK。
@@ -153,6 +129,17 @@ echo '/.claude/skills/onekvm-extension-*' >> .git/info/exclude
 ```
 
 Codex 和多数其他代理使用 `.agents/skills/`。最后一行让这些链接不进入 Git。链接指向开发工具包仓库，请保留它。
+
+## 仓库结构
+
+| 路径 | 内容 |
+| --- | --- |
+| [`tools/onekvm-ext`](tools/onekvm-ext) | 创建、检查、打包、安装和调试插件 |
+| [`templates/`](templates) | `onekvm-ext new` 使用的模板 |
+| [`examples/`](examples) | 可运行的插件：带屏幕 App 的命令方法、静态页面、工具箱窗口、控制器、运行时镜像 |
+| [`docs/`](docs) | 指南 |
+| [`skills/`](skills) | 代理技能 |
+| [`oe-recipes/`](oe-recipes) | 构建示例的配方 |
 
 ## 许可证
 
