@@ -2,7 +2,9 @@
 # SPDX-License-Identifier: MIT
 # Command methods for example-system-info. The extension host runs one method
 # per process inside the extension sandbox, writes the JSON request to stdin and
-# returns the single JSON value printed on stdout. Diagnostics go to stderr.
+# returns the single JSON value printed on stdout. Write errors to stderr and
+# exit non-zero: the host returns that text as the error. Successful methods'
+# stderr is dropped.
 set -eu
 
 # Prints a value as a JSON string.

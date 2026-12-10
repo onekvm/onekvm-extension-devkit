@@ -34,7 +34,7 @@
   "settings_schema": {"type": "object", "additionalProperties": false, "properties": {}},
   "secret_fields": [],
   "methods": [{"name": "status", "command": ["bin/counter", "status"]}],
-  "resource_limits": {"memory_max": "8M", "cpu_quota": "10%", "tasks_max": 8, "limit_nofile": 32}
+  "resource_limits": {"memory_max": "8M", "cpu_quota": "25%", "tasks_max": 8, "limit_nofile": 32}
 }
 ```
 
@@ -174,7 +174,9 @@ API v2 打包检查会拒绝未知顶层字段。
 
 | 权限 | 访问范围 |
 | --- | --- |
-| `network`、`network-info`、`network-admin` | 分别开放 IP 网络、只读网络查询和网络管理。查询和管理权限与 `network` 搭配使用。 |
+| `network` | 与其他主机建立 IPv4 和 IPv6 连接。未声明时插件只能看到自己的回环接口。 |
+| `network-info` | 与 `network` 一起声明时，可读取网卡、地址和路由，相当于 `ip addr` 和 `ip route`。写作 `"permissions": ["network", "network-info"]`；单独声明不开放任何访问。 |
+| `network-admin` | 与 `network` 一起声明时，可修改网络设置。 |
 | `opkg-admin` | 软件包及软件源管理。 |
 | `container-admin` | 容器引擎管理。 |
 | `host-root`、`host-unrestricted` | 分别是在沙箱内以 root 身份运行，以及获得无扩展沙箱和资源限制的主机访问权限。 |
@@ -191,7 +193,7 @@ API v2 打包检查会拒绝未知顶层字段。
 
 ## 资源限制、健康检查与运行时
 
-`resource_limits` 需要 `memory_max`（以 `K`、`M` 或 `G` 结尾的正数）、`cpu_quota`（1%–999%）、`tasks_max`（1–4096）和 `limit_nofile`（1–1,048,576）。使用 `host-unrestricted` 时，内存和 CPU 用空字符串，两项数量用整数零。可选的 `memory_budget` 是准入内存预算，使用 `K`、`M` 或 `G` 后缀，其字节数须在无符号 64 位整数范围内。
+`resource_limits` 需要 `memory_max`（以 `K`、`M` 或 `G` 结尾的正数）、`cpu_quota`（1%–999%）、`tasks_max`（1–4096）和 `limit_nofile`（1–1,048,576）。宿主为插件启动的每个单元都受这些限制：主进程、服务，以及运行方法和控制器的辅助单元。Shell 方法会启动多个程序，`cpu_quota` 低于约 20% 时，简单的方法也可能要几秒，因此生成的插件使用 25%。使用 `host-unrestricted` 时，内存和 CPU 用空字符串，两项数量用整数零。可选的 `memory_budget` 是准入内存预算，使用 `K`、`M` 或 `G` 后缀，其字节数须在无符号 64 位整数范围内。
 
 `healthcheck` 可选。使用 `{"type":"exec","command":["bin/counter","--health"],"timeout_seconds":5}` 执行就绪检查。命令须打包并可执行，超时为 1–30 秒。退出码为零表示成功。
 

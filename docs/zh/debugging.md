@@ -95,6 +95,8 @@ onekvm-extension status <id>
 | `tools/onekvm-ext logs <dest> <id> [-n 200] [-f]` | 插件各单元和扩展宿主的 journal 日志 |
 | `tools/onekvm-ext screen <dest>` | 屏幕 App 注册错误、App 故障和目录错误 |
 
+`logs` 中没有方法的标准错误。方法以非零状态退出时，`invoke` 和 Web 页面收到的错误消息就是这段内容；其他情况下会被丢弃。只有主进程和服务写入 journal。
+
 也可以直接在设备上运行以下命令。
 
 ```sh
@@ -128,8 +130,8 @@ printf '{}' | ONEKVM_EXTENSION_DATA=/tmp/ext-data \
 
 通过宿主运行时，程序以无特权的插件账户运行，受清单中的 `resource_limits` 限制。
 已安装的版本目录为只读，只有 `$ONEKVM_EXTENSION_DATA` 和 `$ONEKVM_EXTENSION_SOCKET` 可写。
-手动运行成功、通过宿主调用却失败时，常见原因有向数据目录之外写入、超过内存限制（journal 会记录 OOM 终止），
-或输出了多个 JSON 值。
+手动运行成功、通过宿主调用却失败时，常见原因有向数据目录之外写入、超过内存限制（journal 会记录 OOM 终止）、
+受 `cpu_quota` 限制运行过慢（`command timed out`），或输出了多个 JSON 值。手动运行不受这些限制。
 
 ## Web 页面
 
@@ -156,7 +158,7 @@ printf '{}' | ONEKVM_EXTENSION_DATA=/tmp/ext-data \
 | `install-local` 拒绝未签名包 | 缺少标记文件。使用 `onekvm-ext deploy`，或先以 root 身份创建文件 |
 | 安装失败并提示架构错误 | 为设备对应的机型构建，见[开发环境](environment.md#机型) |
 | 方法返回 `decode method response` | 程序未向标准输出写内容，或写入了普通文本或多个 JSON 值。请将诊断信息写到标准错误 |
-| 方法超时 | 默认上限是 10 秒，`timeout_seconds` 最大可设为 30。将耗时任务移到服务中 |
+| 方法返回 `command timed out` | 方法运行超过 `timeout_seconds`（默认 10 秒，最大 30），它启动的后台进程仍占用标准输出或标准错误，或 `cpu_quota` 过低（Shell 方法用 25%）。将耗时任务移到服务中 |
 | `method … is unavailable while extension … is disabled` | 启用插件或设置 `available_when_disabled` |
 | 页面仍显示旧版本 | 离开页面后重新打开，宿主只提供已安装的版本 |
 | 屏幕上没有 App | 检查 `onekvm-ext screen` 的输出，并确认插件已启用 |

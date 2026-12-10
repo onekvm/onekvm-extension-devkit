@@ -113,6 +113,11 @@ What happens to each part after an install:
 | `tools/onekvm-ext logs <dest> <id> [-n 200] [-f]` | Journal of the extension's units and of the extension host |
 | `tools/onekvm-ext screen <dest>` | Screen App registration errors, App faults and catalog errors |
 
+A method's stderr is not in `logs`. When the method exits with a non-zero
+status, `invoke` and the web page get that text as the error message;
+otherwise it is discarded. Only the main process and services write to the
+journal.
+
 On the device itself:
 
 ```sh
@@ -151,7 +156,9 @@ the manifest's `resource_limits`; the installed version directory is
 read-only and only `$ONEKVM_EXTENSION_DATA` and `$ONEKVM_EXTENSION_SOCKET`
 are writable. A method that works by hand but fails
 from the host usually writes outside the data directory, exceeds its memory
-limit (the journal shows the OOM kill) or prints more than one JSON value.
+limit (the journal shows the OOM kill), runs too slowly under `cpu_quota`
+(`command timed out`), or prints more than one JSON value. A run by hand has
+none of these limits.
 
 ## Web page
 
@@ -183,7 +190,7 @@ See [Screen](screen.md#debugging) for details.
 | `install-local` rejects an unsigned package | The marker file is missing; use `onekvm-ext deploy`, or create it as root first |
 | Install fails with an architecture error | Build for the device's machine (see [Environment](environment.md#machines)) |
 | Method returns `decode method response` | The program printed nothing, text, or more than one JSON value on stdout; print diagnostics to stderr |
-| Method times out | Default limit is 10 s (`timeout_seconds` up to 30); move long work to a service |
+| Method returns `command timed out` | The method ran past `timeout_seconds` (default 10 s, up to 30), a background process it started still holds stdout or stderr open, or `cpu_quota` is too low (use 25% for shell methods). Move long work to a service |
 | `method … is unavailable while extension … is disabled` | Enable the extension or set `available_when_disabled` |
 | Page shows an old version | Leave and reopen the page; the host serves the installed version only |
 | App missing from the screen | Check `onekvm-ext screen`; the extension must be enabled |

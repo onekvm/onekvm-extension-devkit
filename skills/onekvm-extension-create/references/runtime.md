@@ -19,7 +19,9 @@ host validates the request against `args` (`string`, `integer`, `number`,
 `boolean`; required before optional; `secret` only for strings), appends
 non-secret values to `command` in declaration order, writes the full request
 JSON to stdin and returns the single JSON value printed on stdout. Read stdin,
-log to stderr, stay within 1 MiB in and out. Timeout defaults to 10 s, 1–30 s
+write errors to stderr and exit non-zero (the host returns that stderr as the
+error; it is discarded on success and never reaches the journal), stay within
+1 MiB in and out. Timeout defaults to 10 s, 1–30 s
 when set. Set `writes_userdata: true` for methods that change the data
 directory. Settings are in `$ONEKVM_EXTENSION_CONFIG/config.json`, writable
 state below `$ONEKVM_EXTENSION_DATA`.
@@ -100,6 +102,7 @@ all managed processes when the extension is disabled.
 Settings updates replace `config.json` atomically. Watch the directory and
 reopen the file after replacement rather than retaining its file descriptor.
 
-Stdout and stderr enter the extension journal. The Core logging D-Bus API may
-publish bounded attributed events. Never include credentials in arguments,
+Stdout and stderr of the main process and services enter the extension
+journal; methods and the controller do not log there. The Core logging D-Bus
+API may publish bounded attributed events. Never include credentials in arguments,
 stdout, stderr, or Core log messages.

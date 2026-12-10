@@ -50,7 +50,8 @@ checkout that contains `tools/onekvm-ext` (two levels above this file).
 ## Rules
 
 - Command methods read the request JSON from stdin, print exactly one JSON
-  value on stdout and log to stderr. Secrets arrive only on stdin.
+  value on stdout, and on failure write the message to stderr and exit
+  non-zero; their stderr is not journaled. Secrets arrive only on stdin.
 - Write only below `$ONEKVM_EXTENSION_DATA`; the installed version
   directory is read-only. Read settings from
   `$ONEKVM_EXTENSION_CONFIG/config.json`.
@@ -60,7 +61,9 @@ checkout that contains `tools/onekvm-ext` (two levels above this file).
   screen App. Vue pages use `window.OneKVMPluginUI.v1` and do not bundle Vue
   or Naive UI.
 - Payload installation belongs in the repository's install target, not in
-  `do_install`. Raise the version whenever `web/` changes.
+  `do_install`. Keep the version while developing: `deploy` replaces the
+  installed package and the browser rechecks page files on every load. Raise
+  `VERSION` (and rename the recipe on the full path) for each release.
 - Keep the MIT license of the template unless the author chooses another;
   then update `LICENSE` and `LIC_FILES_CHKSUM` together.
 

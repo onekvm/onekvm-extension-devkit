@@ -207,8 +207,12 @@ one file descriptor forever.
 
 ## Logging
 
-Stdout and stderr go to the extension's systemd journal. To add a bounded,
-attributed event to the OneKVM log page, call:
+Stdout and stderr of the main process and of services go to the extension's
+systemd journal (`onekvm-ext logs`). Methods and the controller are different:
+their stdout is the result, and their stderr is returned as the error message
+when they exit with a non-zero status (`onekvm-ext invoke` prints it); after a
+successful run or a timeout it is discarded. To add a bounded, attributed
+event to the OneKVM log page, call:
 
 ```sh
 busctl call org.onekvm.Core1 \
@@ -356,7 +360,7 @@ and rollback data during upgrades. See the
    layout, and Vue catalogs.
 5. Confirm the permission and capability lists are minimal.
 6. Test enable, disable, config update, reconcile, health, and every method.
-7. Bump the extension version when `web/` changes.
+7. Raise `VERSION` in the Makefile for the release (see [Release](release.md#versions)).
 8. Update the license checksum and the recipe version, and register the
    release commit in the component lock.
 9. Build the pinned release IPK; the `onekvm-extension` QA runs as part of it.

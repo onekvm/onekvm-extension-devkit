@@ -6,8 +6,11 @@ English | [简体中文](../zh/release.md)
 
 - `version` in the installed manifest comes from the recipe's `PV` (the
   `_<version>.bb` part of the recipe file name). Raise it for every release.
-- Raise it whenever `web/` changes: the browser addresses page files by
-  extension version.
+- Raise `VERSION ?=` in the Makefile and rename the recipe (`git mv`)
+  together, so that `onekvm-ext pack` and the recipe agree.
+- Keep the version while you develop. `deploy` replaces the installed
+  package even at the same version, and the browser checks page files again
+  each time the page opens.
 - `PR` (package revision) is for packaging-only rebuilds of the same version.
 - Working-tree builds add `.debug<UTC time>` to the revision. Do not publish
   them.

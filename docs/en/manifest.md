@@ -34,7 +34,7 @@ This reference covers API v2 manifests for extensions packaged with OneKVM. Put 
   "settings_schema": {"type": "object", "additionalProperties": false, "properties": {}},
   "secret_fields": [],
   "methods": [{"name": "status", "command": ["bin/counter", "status"]}],
-  "resource_limits": {"memory_max": "8M", "cpu_quota": "10%", "tasks_max": 8, "limit_nofile": 32}
+  "resource_limits": {"memory_max": "8M", "cpu_quota": "25%", "tasks_max": 8, "limit_nofile": 32}
 }
 ```
 
@@ -174,7 +174,9 @@ The conventional `service_enabled` boolean controls whether the enabled package 
 
 | Permission | Access |
 | --- | --- |
-| `network`, `network-info`, `network-admin` | Internet address families, read-only network inspection, and network administration respectively. Use `network` with the inspection or administration permissions. |
+| `network` | IPv4 and IPv6 connections to other hosts. Without it the extension sees only its own loopback interface. |
+| `network-info` | Together with `network`: read interfaces, addresses and routes, as `ip addr` and `ip route` do. Declare `"permissions": ["network", "network-info"]`; alone it grants nothing. |
+| `network-admin` | Together with `network`: change network settings. |
 | `opkg-admin` | Package and feed administration. |
 | `container-admin` | Container engine administration. |
 | `host-root`, `host-unrestricted` | Root identity in the sandbox, or full host access without the extension sandbox and its resource limits. |
@@ -191,7 +193,7 @@ To use independent encoder settings, declare `"video": {"settings":"all","mode_s
 
 ## Resource limits, health and runtime
 
-`resource_limits` requires `memory_max` (a positive size with suffix `K`, `M` or `G`), `cpu_quota` (1%–999%), `tasks_max` (1–4096), and `limit_nofile` (1–1,048,576). For `host-unrestricted` use empty strings for memory and CPU and integer zeros for both counts. Optional `memory_budget` is a positive `K`, `M` or `G` admission budget whose byte value fits in an unsigned 64-bit integer.
+`resource_limits` requires `memory_max` (a positive size with suffix `K`, `M` or `G`), `cpu_quota` (1%–999%), `tasks_max` (1–4096), and `limit_nofile` (1–1,048,576). Every unit the host starts for the extension gets these limits: the main process, services, and the helper that runs methods and the controller. A shell method starts several programs; below about 20% `cpu_quota` even a short one can take seconds, so the generated extension uses 25%. For `host-unrestricted` use empty strings for memory and CPU and integer zeros for both counts. Optional `memory_budget` is a positive `K`, `M` or `G` admission budget whose byte value fits in an unsigned 64-bit integer.
 
 `healthcheck` is optional. To run a readiness check, use `{"type":"exec","command":["bin/counter","--health"],"timeout_seconds":5}`. Its command is packaged and executable, with a timeout of 1–30 seconds. A zero exit status indicates success.
 

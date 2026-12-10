@@ -85,6 +85,7 @@ Run checks proportional to the extension:
 9. Build the IPK through `onekvm-distro`; the `onekvm-extension` QA runs as part
    of `package_write_ipk`.
 
-Bump the extension release version whenever `web/` changes because versioned
-asset URLs provide cache invalidation. Register the new commit in the
+Raise the version for each release: `VERSION ?=` in the Makefile and the
+recipe file name (`git mv`). Development builds keep it; page files are
+rechecked on every load. Register the new commit in the
 component lock for every pinned release build.
