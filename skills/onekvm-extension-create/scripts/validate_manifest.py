@@ -480,14 +480,21 @@ class Validator:
         if "runtime_identity" in doc:
             permissions = doc.get("permissions")
             services = doc.get("services")
+            external_units = isinstance(services, list) and any(
+                isinstance(service, dict) and service.get("unit") for service in services)
+            methods = doc.get("methods", [])
+            command_methods = methods.values() if isinstance(methods, dict) else (
+                methods if isinstance(methods, list) else [])
+            command_frontend = (not doc.get("entrypoint") and not doc.get("controller")
+                                and any(isinstance(method, dict) and method.get("command")
+                                        for method in command_methods))
             if (doc["runtime_identity"] != "dedicated" or doc.get("api_version") != 2
                     or doc.get("kind") == "environment"
                     or isinstance(permissions, list) and any(
                         permission in ("host-root", "host-unrestricted", "container-admin")
                         for permission in permissions)
-                    or isinstance(services, list) and any(
-                        isinstance(service, dict) and service.get("unit") for service in services)):
-                self.error("runtime_identity requires a host-managed unprivileged API v2 runtime")
+                    or (external_units and not command_frontend)):
+                self.error("runtime_identity requires an unprivileged API v2 entrypoint, controller or command helper")
         if "runtime_image" in doc:
             image = doc["runtime_image"]
             path = f"runtime/{doc.get('id')}.raw"

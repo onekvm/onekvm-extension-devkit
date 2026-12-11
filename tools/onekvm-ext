@@ -603,6 +603,9 @@ def package_dependencies(manifest: dict) -> list[str]:
         dependencies.append("onekvm-extension-graceful-stop")
     if "runtime_identity" in manifest:
         dependencies.append("onekvm-extension-dedicated-account")
+        if (any(route.get("backend") == "unix" for route in manifest.get("routes", []))
+                or any(service.get("unit") for service in manifest.get("services", []))):
+            dependencies.append("onekvm-extension-dedicated-ipc")
     return dependencies
 
 

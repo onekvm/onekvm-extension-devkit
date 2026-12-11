@@ -444,6 +444,9 @@ class ScaffoldTests(unittest.TestCase):
         self.assertEqual(tool.package_dependencies(manifest), [
             "onekvm-extension-host", "onekvm-extension-storage-transaction-write",
             "onekvm-extension-graceful-stop", "onekvm-extension-dedicated-account"])
+        for ipc in ({"routes": [{"backend": "unix"}]}, {"services": [{"unit": "onekvm-test.service"}]}):
+            self.assertEqual(tool.package_dependencies({**manifest, **ipc})[-1],
+                             "onekvm-extension-dedicated-ipc")
 
 
 if __name__ == "__main__":
