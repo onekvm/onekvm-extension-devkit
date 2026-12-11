@@ -485,6 +485,24 @@ def recipes(directory: Path) -> list[Path]:
     return sorted((directory / "oe-recipes").glob("recipes-*/*/*.bb"))
 
 
+def registered_samba_runtime(directory: Path, recipe: Path, text: str, manifest: dict) -> bool:
+    # Classify the source recipe only. The release signature is checked on the
+    # built transaction. Neither check, pack, nor deploy grants that trust.
+    if (manifest.get("id") != "samba" or manifest.get("privileged_runtime") != PRIVILEGED_RUNTIME
+            or manifest.get("runtime_identity") != "dedicated"
+            or recipe.parent != directory / "oe-recipes/recipes-onekvm/samba"
+            or not recipe.name.startswith(f"{PRIVILEGED_RUNTIME}_")):
+        return False
+    if not re.search(r'^PACKAGE_ADD_METADATA_IPK:\$\{PN\}\s*=\s*"X-OneKVM-Privileged-Runtime: samba"\s*$', text, re.M):
+        return False
+    if not re.search(r'^ONEKVM_COMPONENT_GIT_URI\s*\?\?=\s*"git://github\.com/onekvm/onekvm-extension-samba\.git;protocol=https;branch=main"\s*$', text, re.M):
+        return False
+    # This is the distro-registered Samba source revision, including its
+    # descendants in local debug worktrees without an origin configured.
+    return git(directory, "merge-base", "--is-ancestor",
+               "293494f2c76d3e55105c714a215720011795ef19", "HEAD") is not None
+
+
 def command_check(options: argparse.Namespace) -> None:
     directory = Path(options.directory).resolve()
     problems: list[str] = []
@@ -526,7 +544,8 @@ def command_check(options: argparse.Namespace) -> None:
             problems.append(f"{recipe.name}: package maintainer scripts are forbidden")
         if re.search(r"^\s*inherit\b.*\b(?:systemd|useradd|update-rc.d)\b", text, re.M):
             problems.append(f"{recipe.name}: extension recipes may not inherit classes that generate maintainer scripts")
-        if recipe.name.startswith(f"{PRIVILEGED_RUNTIME}_") or "X-OneKVM-Privileged-Runtime:" in text:
+        if (recipe.name.startswith(f"{PRIVILEGED_RUNTIME}_") or "X-OneKVM-Privileged-Runtime:" in text
+                ) and not registered_samba_runtime(directory, recipe, text, manifest):
             problems.append(f"{recipe.name}: {PRIVILEGED_RUNTIME_REQUIRED}")
         match = re.search(r'LIC_FILES_CHKSUM = "file://LICENSE;md5=([0-9a-f]{32})"', text)
         if match and license_file.is_file() and hashlib.md5(license_file.read_bytes()).hexdigest() != match.group(1):

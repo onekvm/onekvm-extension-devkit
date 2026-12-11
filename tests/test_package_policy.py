@@ -3,6 +3,7 @@ from pathlib import Path
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from test_signing import load_tool
 
@@ -71,3 +72,26 @@ class PackagePolicyTests(unittest.TestCase):
                 package(self.ipk, name, deps, extra=extra)
                 with self.assertRaisesRegex(ValueError, "OneKVM release-signed package feed"):
                     self.tool.validate_package(self.ipk, "samba")
+
+
+    def test_recognizes_only_registered_samba_runtime_recipe(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            recipe = root / "oe-recipes/recipes-onekvm/samba/onekvm-samba-runtime_0.1.0.bb"
+            metadata = (
+                'ONEKVM_COMPONENT_GIT_URI ??= "git://github.com/onekvm/onekvm-extension-samba.git;protocol=https;branch=main"\n'
+                'PACKAGE_ADD_METADATA_IPK:${PN} = "X-OneKVM-Privileged-Runtime: samba"\n'
+            )
+            manifest = {"id": "samba", "runtime_identity": "dedicated",
+                        "privileged_runtime": "onekvm-samba-runtime"}
+            with patch.object(self.tool, "git", return_value=""):
+                self.assertTrue(self.tool.registered_samba_runtime(root, recipe, metadata, manifest))
+                for candidate, content, frontend in [
+                    (recipe, metadata, dict(manifest, id="third-party")),
+                    (recipe, metadata.replace("onekvm/onekvm-extension-samba", "third-party/samba"), manifest),
+                    (recipe, metadata.replace(": samba", ": other"), manifest),
+                    (recipe.with_name("onekvm-extension-third-party_0.1.0.bb"), metadata, manifest),
+                ]:
+                    self.assertFalse(self.tool.registered_samba_runtime(root, candidate, content, frontend))
+            with patch.object(self.tool, "git", return_value=None):
+                self.assertFalse(self.tool.registered_samba_runtime(root, recipe, metadata, manifest))
