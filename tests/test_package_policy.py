@@ -45,6 +45,15 @@ class PackagePolicyTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unsupported dependency .curl."):
             self.tool.validate_package(self.ipk, "mqtt")
 
+    def test_checks_component_dependencies_against_the_frontend_name(self):
+        for name, dependency in sorted(self.tool.COMPONENT_DEPENDENCIES):
+            with self.subTest(name=name, dependency=dependency):
+                package(self.ipk, name, dependency)
+                self.tool.validate_package(self.ipk, name.removeprefix("onekvm-extension-"))
+                package(self.ipk, "onekvm-extension-other", dependency)
+                with self.assertRaisesRegex(ValueError, "unsupported dependency"):
+                    self.tool.validate_package(self.ipk, "other")
+
     def test_rejects_all_extension_maintainer_scripts(self):
         for script in ("preinst", "postinst", "prerm", "postrm"):
             with self.subTest(script=script):
