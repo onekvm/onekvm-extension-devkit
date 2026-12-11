@@ -65,6 +65,8 @@ COMPONENT_DEPENDENCIES = frozenset({
 MAINTAINER_SCRIPTS = {"preinst", "postinst", "prerm", "postrm"}
 PRIVILEGED_RUNTIME = "onekvm-samba-runtime"
 PRIVILEGED_RUNTIME_REQUIRED = "privileged runtimes are available only from the OneKVM release-signed package feed"
+SAMBA_REPOSITORY = "https://github.com/onekvm/onekvm-extension-samba.git"
+SAMBA_REGISTERED_REVISION = "293494f2c76d3e55105c714a215720011795ef19"
 
 
 # Extension and page descriptions (English, Simplified, Traditional Chinese),
@@ -499,8 +501,36 @@ def registered_samba_runtime(directory: Path, recipe: Path, text: str, manifest:
         return False
     # This is the distro-registered Samba source revision, including its
     # descendants in local debug worktrees without an origin configured.
-    return git(directory, "merge-base", "--is-ancestor",
-               "293494f2c76d3e55105c714a215720011795ef19", "HEAD") is not None
+    if git(directory, "--no-replace-objects", "merge-base", "--is-ancestor",
+           SAMBA_REGISTERED_REVISION, "HEAD") is not None:
+        return True
+    if git(directory, "rev-parse", "--is-shallow-repository") != "true":
+        return False
+
+    # A shallow clone can prove provenance through its complete local source
+    # or through an advertised ref at the official upstream. A remote setting
+    # by itself is insufficient.
+    head = git(directory, "rev-parse", "HEAD")
+    origin = git(directory, "config", "--get", "remote.origin.url") or ""
+    if not head:
+        return False
+    local = Path(origin.removeprefix("file://"))
+    if local.is_absolute() and local.is_dir():
+        return git(local, "--no-replace-objects", "merge-base", "--is-ancestor",
+                   SAMBA_REGISTERED_REVISION, head) is not None
+    if origin not in {SAMBA_REPOSITORY, SAMBA_REPOSITORY.removesuffix(".git"),
+                      "git@github.com:onekvm/onekvm-extension-samba.git",
+                      "ssh://git@github.com/onekvm/onekvm-extension-samba.git"}:
+        return False
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_CONFIG_NOSYSTEM": "1",
+           "GIT_CONFIG_GLOBAL": os.devnull}
+    try:
+        with tempfile.TemporaryDirectory(prefix="onekvm-samba-origin-") as scratch:
+            refs = subprocess.run(["git", "ls-remote", SAMBA_REPOSITORY], cwd=scratch,
+                                  text=True, capture_output=True, env=env, timeout=10, check=True)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return any(line.partition("\t")[0] == head for line in refs.stdout.splitlines())
 
 
 def command_check(options: argparse.Namespace) -> None:
@@ -538,15 +568,18 @@ def command_check(options: argparse.Namespace) -> None:
     if web_build and not any((directory / name).is_file() for name in ("package-lock.json", "pnpm-lock.yaml")):
         problems.append("package.json needs a committed package-lock.json or pnpm-lock.yaml")
     license_file = directory / "LICENSE"
+    official_samba = False
     for recipe in found:
         text = recipe.read_text()
         if re.search(r"^\s*(?:python\s+)?pkg_(?:preinst|postinst|prerm|postrm)\b", text, re.M):
             problems.append(f"{recipe.name}: package maintainer scripts are forbidden")
         if re.search(r"^\s*inherit\b.*\b(?:systemd|useradd|update-rc.d)\b", text, re.M):
             problems.append(f"{recipe.name}: extension recipes may not inherit classes that generate maintainer scripts")
-        if (recipe.name.startswith(f"{PRIVILEGED_RUNTIME}_") or "X-OneKVM-Privileged-Runtime:" in text
-                ) and not registered_samba_runtime(directory, recipe, text, manifest):
-            problems.append(f"{recipe.name}: {PRIVILEGED_RUNTIME_REQUIRED}")
+        if recipe.name.startswith(f"{PRIVILEGED_RUNTIME}_") or "X-OneKVM-Privileged-Runtime:" in text:
+            if registered_samba_runtime(directory, recipe, text, manifest):
+                official_samba = True
+            else:
+                problems.append(f"{recipe.name}: {PRIVILEGED_RUNTIME_REQUIRED}")
         match = re.search(r'LIC_FILES_CHKSUM = "file://LICENSE;md5=([0-9a-f]{32})"', text)
         if match and license_file.is_file() and hashlib.md5(license_file.read_bytes()).hexdigest() != match.group(1):
             problems.append(f"{recipe.name}: LIC_FILES_CHKSUM does not match LICENSE")
@@ -556,7 +589,7 @@ def command_check(options: argparse.Namespace) -> None:
             problems.append(f"{recipe.name}: inherit onekvm-web and call onekvm_web_build to build the page")
     for package in options.package or []:
         try:
-            validate_package(Path(package), manifest["id"])
+            validate_package(Path(package), manifest["id"], official_samba=official_samba)
         except (KeyError, OSError, ValueError, tarfile.TarError) as error:
             problems.append(f"{package}: {error}")
     if not (directory / "oe-recipes/conf/layer.conf").is_file():
@@ -1340,7 +1373,36 @@ def ar_members(data: bytes) -> dict[str, bytes]:
     return members
 
 
-def validate_package(path: Path, extension_id: str) -> None:
+def allows_privileged_dependency(package: str, dependency: str, runtime: str | None) -> bool:
+    return package == "onekvm-extension-samba" and dependency == runtime == PRIVILEGED_RUNTIME
+
+
+def samba_package_runtime(data: bytes) -> str | None:
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as payload:
+        entries = [entry for entry in payload if re.fullmatch(
+            r"(?:\./)?data/onekvm/apps/samba/[^/]+/manifest\.json", entry.name)]
+        if len(entries) != 1 or not entries[0].isfile() or entries[0].size > 64 * 1024:
+            raise ValueError("Samba frontend IPK must contain one manifest.json")
+        manifest = json.load(payload.extractfile(entries[0]))
+    if not isinstance(manifest, dict):
+        raise ValueError("invalid Samba frontend manifest")
+    runtime = manifest.get("privileged_runtime")
+    if runtime is not None:
+        methods = manifest.get("methods", [])
+        if isinstance(methods, dict):
+            methods = list(methods.values())
+        services = manifest.get("services")
+        if (manifest.get("id") != "samba" or runtime != PRIVILEGED_RUNTIME
+                or manifest.get("runtime_identity") != "dedicated" or manifest.get("api_version") != 2
+                or not isinstance(services, list) or not any(isinstance(service, dict)
+                    and service.get("unit") == "onekvm-samba-manager.service" for service in services)
+                or not isinstance(methods, list) or not any(isinstance(method, dict)
+                    and method.get("command") for method in methods)):
+            raise ValueError("unsupported privileged runtime declaration")
+    return runtime
+
+
+def validate_package(path: Path, extension_id: str, *, official_samba: bool = False) -> None:
     members = ar_members(path.read_bytes())
     if members.get("debian-binary") != b"2.0\n" or "data.tar.gz" not in members:
         raise ValueError("extension IPK must use gzip control and data archives")
@@ -1366,6 +1428,7 @@ def validate_package(path: Path, extension_id: str) -> None:
         raise ValueError(PRIVILEGED_RUNTIME_REQUIRED)
     if fields["Package"] != f"onekvm-extension-{extension_id}":
         raise ValueError("package name does not match the extension")
+    runtime = samba_package_runtime(members["data.tar.gz"]) if official_samba else None
     seen = set()
     for dependency in fields.get("Depends", "").split(","):
         if not dependency.strip():
@@ -1378,13 +1441,17 @@ def validate_package(path: Path, extension_id: str) -> None:
             raise ValueError(f"extension package repeats dependency {name!r}")
         seen.add(name)
         if name == PRIVILEGED_RUNTIME:
-            raise ValueError(PRIVILEGED_RUNTIME_REQUIRED)
+            if not allows_privileged_dependency(fields["Package"], name, runtime):
+                raise ValueError(PRIVILEGED_RUNTIME_REQUIRED)
+            continue
         if (name not in PLATFORM_DEPENDENCIES
                 and (fields["Package"], name) not in COMPONENT_DEPENDENCIES
                 and not name.startswith("onekvm-kernel-module-")):
             hint = ("; bundle the library in the extension private lib directory and set its loader search path"
                     if name.startswith("lib") else "")
             raise ValueError(f"extension package has unsupported dependency {name!r}{hint}")
+    if runtime is not None and PRIVILEGED_RUNTIME not in seen:
+        raise ValueError("declare the privileged runtime in both manifest.json and Depends")
 
 
 def package_identity(path: Path) -> tuple[str, str]:
