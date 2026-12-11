@@ -44,7 +44,7 @@ TOP_FIELDS = {
     "device_variants", "device_compatibility", "default_enabled", "stop_timeout_seconds", "shell", "socket_activation",
     "activation_conflicts", "services", "controller", "methods", "routes",
     "video", "auth_provider", "directories", "extension_points", "contributions", "runtime_image",
-    "runtime_identity",
+    "runtime_identity", "privileged_runtime",
 }
 REQUIRED_FIELDS = {
     "id", "version", "api_version", "architecture", "kind",
@@ -477,17 +477,23 @@ class Validator:
         for field in ("name", "description"):
             if field in doc and not isinstance(doc[field], str):
                 self.error(f"{field} must be a string")
+        services = doc.get("services")
+        methods = doc.get("methods", [])
+        command_methods = methods.values() if isinstance(methods, dict) else (
+            methods if isinstance(methods, list) else [])
+        has_commands = any(isinstance(method, dict) and method.get("command") for method in command_methods)
+        if doc.get("privileged_runtime") is not None and (
+                doc.get("id") != "samba" or doc["privileged_runtime"] != "onekvm-samba-runtime"
+                or doc.get("runtime_identity") != "dedicated" or not has_commands
+                or not isinstance(services, list)
+                or not any(isinstance(service, dict) and service.get("unit") == "onekvm-samba-manager.service"
+                           for service in services)):
+            self.error("unsupported privileged runtime declaration")
         if "runtime_identity" in doc:
             permissions = doc.get("permissions")
-            services = doc.get("services")
             external_units = isinstance(services, list) and any(
                 isinstance(service, dict) and service.get("unit") for service in services)
-            methods = doc.get("methods", [])
-            command_methods = methods.values() if isinstance(methods, dict) else (
-                methods if isinstance(methods, list) else [])
-            command_frontend = (not doc.get("entrypoint") and not doc.get("controller")
-                                and any(isinstance(method, dict) and method.get("command")
-                                        for method in command_methods))
+            command_frontend = not doc.get("entrypoint") and not doc.get("controller") and has_commands
             if (doc["runtime_identity"] != "dedicated" or doc.get("api_version") != 2
                     or doc.get("kind") == "environment"
                     or isinstance(permissions, list) and any(

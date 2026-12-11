@@ -85,6 +85,12 @@ Run checks proportional to the extension:
 9. Build the IPK through `onekvm-distro`; the `onekvm-extension` QA runs as part
    of `package_write_ipk`.
 
+Run `tools/onekvm-ext check <dir> --package <extension.ipk>` to check the
+standalone IPK's dependency names and maintainer scripts. The build checks the
+resolved runtime dependencies, including dependencies inferred from shared
+libraries. Extensions can depend on image packages such as `ca-certificates`,
+`libmosquitto1` and `onekvm-samba-runtime`. Use an image that supplies them.
+
 Raise the version for each release: `VERSION ?=` in the Makefile and the
 recipe file name (`git mv`). Development builds keep it; page files are
 rechecked on every load. Register the new commit in the
