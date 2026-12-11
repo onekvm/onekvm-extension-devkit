@@ -43,17 +43,19 @@ LAYER_SERIES = "wrynose"
 
 # Keep in sync with the extension host's IPK policy and distro package QA.
 PLATFORM_DEPENDENCIES = frozenset("""
-ca-certificates cloudflared ddns-go easytier frpc kmod libcrypto3 libcurl4
-libgcc1 libjpeg62 libjson-c5 libmosquitto1 libsqlite3-0 libssl3 libstdc++6
+cloudflared ddns-go easytier frpc kmod libcrypto3 libcurl4
+libgcc1 libjpeg62 libjson-c5 libsqlite3-0 libssl3 libstdc++6
 libsystemd0 musl netbird newt npc onekvm-core onekvm-ddns-go-storage-transaction
 onekvm-extension-dedicated-account onekvm-extension-dedicated-ipc
 onekvm-extension-graceful-stop onekvm-extension-host onekvm-extension-npu-runtime
 onekvm-extension-runtime-image onekvm-extension-storage-continuous-write
 onekvm-extension-storage-runtime-write onekvm-extension-storage-transaction-write
-onekvm-plugin-manager onekvm-samba-runtime onekvm-ui rathole tailscale vnt
+onekvm-plugin-manager onekvm-ui rathole tailscale vnt
 wireguard-tools zerotier-one
 """.split())
 MAINTAINER_SCRIPTS = {"preinst", "postinst", "prerm", "postrm"}
+PRIVILEGED_RUNTIME = "onekvm-samba-runtime"
+PRIVILEGED_RUNTIME_REQUIRED = "privileged runtimes are available only from the OneKVM release-signed package feed"
 
 
 # Extension and page descriptions (English, Simplified, Traditional Chinese),
@@ -513,9 +515,10 @@ def command_check(options: argparse.Namespace) -> None:
         text = recipe.read_text()
         if re.search(r"^\s*(?:python\s+)?pkg_(?:preinst|postinst|prerm|postrm)\b", text, re.M):
             problems.append(f"{recipe.name}: package maintainer scripts are forbidden")
-        if recipe.name.startswith("onekvm-samba-runtime_") and re.search(
-                r"^\s*inherit\b.*\b(?:systemd|useradd)\b", text, re.M):
-            problems.append(f"{recipe.name}: image Samba runtime may not generate maintainer scripts")
+        if re.search(r"^\s*inherit\b.*\b(?:systemd|useradd|update-rc.d)\b", text, re.M):
+            problems.append(f"{recipe.name}: extension recipes may not inherit classes that generate maintainer scripts")
+        if recipe.name.startswith(f"{PRIVILEGED_RUNTIME}_") or "X-OneKVM-Privileged-Runtime:" in text:
+            problems.append(f"{recipe.name}: {PRIVILEGED_RUNTIME_REQUIRED}")
         match = re.search(r'LIC_FILES_CHKSUM = "file://LICENSE;md5=([0-9a-f]{32})"', text)
         if match and license_file.is_file() and hashlib.md5(license_file.read_bytes()).hexdigest() != match.group(1):
             problems.append(f"{recipe.name}: LIC_FILES_CHKSUM does not match LICENSE")
@@ -729,6 +732,8 @@ def command_pack(options: argparse.Namespace) -> None:
     ident = template.get("id")
     if not isinstance(ident, str) or not ID_PATTERN.fullmatch(ident):
         fail("manifest.json.in has no valid id")
+    if "privileged_runtime" in template:
+        fail(PRIVILEGED_RUNTIME_REQUIRED)
     screens = sorted({str(item.get("point")) for item in template.get("contributions", [])
                       if isinstance(item, dict) and str(item.get("point", "")).startswith("screen-display.")})
     if screens:
@@ -1329,8 +1334,8 @@ def validate_package(path: Path, extension_id: str) -> None:
             elif line[:1].isspace() and fields:
                 key = next(reversed(fields))
                 fields[key] += " " + line.strip()
-    if fields["Package"] == "onekvm-samba-runtime" and extension_id == "samba":
-        raise ValueError("Samba runtime belongs to the system image")
+    if fields["Package"] == PRIVILEGED_RUNTIME or "X-OneKVM-Privileged-Runtime" in fields:
+        raise ValueError(PRIVILEGED_RUNTIME_REQUIRED)
     if fields["Package"] != f"onekvm-extension-{extension_id}":
         raise ValueError("package name does not match the extension")
     seen = set()
@@ -1344,8 +1349,12 @@ def validate_package(path: Path, extension_id: str) -> None:
         if name in seen:
             raise ValueError(f"extension package repeats dependency {name!r}")
         seen.add(name)
+        if name == PRIVILEGED_RUNTIME:
+            raise ValueError(PRIVILEGED_RUNTIME_REQUIRED)
         if name not in PLATFORM_DEPENDENCIES and not name.startswith("onekvm-kernel-module-"):
-            raise ValueError(f"extension package has unsupported dependency {name!r}")
+            hint = ("; bundle the library in the extension private lib directory and set its loader search path"
+                    if name.startswith("lib") else "")
+            raise ValueError(f"extension package has unsupported dependency {name!r}{hint}")
 
 
 def package_identity(path: Path) -> tuple[str, str]:

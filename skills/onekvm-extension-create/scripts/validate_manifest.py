@@ -44,7 +44,7 @@ TOP_FIELDS = {
     "device_variants", "device_compatibility", "default_enabled", "stop_timeout_seconds", "shell", "socket_activation",
     "activation_conflicts", "services", "controller", "methods", "routes",
     "video", "auth_provider", "directories", "extension_points", "contributions", "runtime_image",
-    "runtime_identity",
+    "runtime_identity", "privileged_runtime",
 }
 REQUIRED_FIELDS = {
     "id", "version", "api_version", "architecture", "kind",
@@ -477,6 +477,10 @@ class Validator:
         for field in ("name", "description"):
             if field in doc and not isinstance(doc[field], str):
                 self.error(f"{field} must be a string")
+        if "privileged_runtime" in doc and (
+                doc.get("id") != "samba" or doc["privileged_runtime"] != "onekvm-samba-runtime"
+                or doc.get("runtime_identity") != "dedicated"):
+            self.error("unsupported privileged runtime declaration")
         if "runtime_identity" in doc:
             permissions = doc.get("permissions")
             services = doc.get("services")

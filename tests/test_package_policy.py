@@ -7,8 +7,8 @@ import unittest
 from test_signing import load_tool
 
 
-def package(path, name, dependencies="", script=None):
-    fields = f"Package: {name}\nVersion: 1\nArchitecture: all\nDepends: {dependencies}\n"
+def package(path, name, dependencies="", script=None, extra=""):
+    fields = f"Package: {name}\nVersion: 1\nArchitecture: all\nDepends: {dependencies}\n{extra}"
     contents = io.BytesIO()
     with tarfile.open(fileobj=contents, mode="w:gz") as control:
         entries = {"./control": fields.encode()}
@@ -35,20 +35,30 @@ class PackagePolicyTests(unittest.TestCase):
         self.ipk = Path(tmp.name) / "package.ipk"
         self.tool = load_tool()
 
-    def test_accepts_mqtt_and_rejects_unknown_dependencies(self):
-        package(self.ipk, "onekvm-extension-mqtt", "ca-certificates,\n libmosquitto1 (>= 2.1.4)")
+    def test_accepts_mqtt_and_rejects_unbundled_shlib(self):
+        package(self.ipk, "onekvm-extension-mqtt", "onekvm-extension-dedicated-account,\n libssl3")
         self.tool.validate_package(self.ipk, "mqtt")
-        package(self.ipk, "onekvm-extension-mqtt", "ca-certificates, curl")
-        with self.assertRaisesRegex(ValueError, "unsupported dependency 'curl'"):
+        package(self.ipk, "onekvm-extension-mqtt", "libmosquitto1 (>= 2.1.4)")
+        with self.assertRaisesRegex(ValueError, "libmosquitto1.*bundle the library"):
+            self.tool.validate_package(self.ipk, "mqtt")
+        package(self.ipk, "onekvm-extension-mqtt", "curl")
+        with self.assertRaisesRegex(ValueError, "unsupported dependency .curl."):
             self.tool.validate_package(self.ipk, "mqtt")
 
-    def test_samba_frontend_uses_an_image_package_and_has_no_scripts(self):
-        package(self.ipk, "onekvm-extension-samba", "onekvm-samba-runtime, onekvm-kernel-module-cifs")
-        self.tool.validate_package(self.ipk, "samba")
+    def test_rejects_all_extension_maintainer_scripts(self):
         for script in ("preinst", "postinst", "prerm", "postrm"):
-            package(self.ipk, "onekvm-samba-runtime", script=f"./{script}")
-            with self.assertRaisesRegex(ValueError, f"script {script} is forbidden"):
-                self.tool.validate_package(self.ipk, "samba")
-        package(self.ipk, "onekvm-samba-runtime")
-        with self.assertRaisesRegex(ValueError, "belongs to the system image"):
-            self.tool.validate_package(self.ipk, "samba")
+            with self.subTest(script=script):
+                package(self.ipk, "onekvm-extension-samba", script=f"./{script}")
+                with self.assertRaisesRegex(ValueError, f"script {script} is forbidden"):
+                    self.tool.validate_package(self.ipk, "samba")
+
+    def test_developer_packages_cannot_supply_or_request_a_privileged_runtime(self):
+        for name, deps, extra in (
+            ("onekvm-extension-samba", "onekvm-samba-runtime", ""),
+            ("onekvm-samba-runtime", "", ""),
+            ("onekvm-extension-samba", "", "X-OneKVM-Privileged-Runtime: samba\n"),
+        ):
+            with self.subTest(name=name, deps=deps, extra=extra):
+                package(self.ipk, name, deps, extra=extra)
+                with self.assertRaisesRegex(ValueError, "OneKVM release-signed package feed"):
+                    self.tool.validate_package(self.ipk, "samba")
