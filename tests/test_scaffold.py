@@ -12,6 +12,7 @@ import io
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import struct
 import subprocess
@@ -153,6 +154,20 @@ class ScaffoldTests(unittest.TestCase):
         result = run(TOOL, "check", target)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("天气", result.stdout + result.stderr)
+
+    def test_new_prints_copyable_commands_for_the_selected_template(self):
+        for name, flags, action in [
+            ("plain", [], "pack"),
+            ("vite", ["--vite"], "pack"),
+            ("native", ["--backend", "c"], "register"),
+            ("screen", ["--screen-app"], "register"),
+        ]:
+            with self.subTest(name=name):
+                target = self.directory / "my plugins" / f"onekvm-extension-{name}"
+                result = run(TOOL, "new", target, "--no-git", *flags)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                commands = [shlex.split(line) for line in result.stdout.splitlines() if line.startswith("  ")]
+                self.assertEqual(commands, [[str(TOOL), verb, str(target)] for verb in ("check", action)])
 
     def test_new_refuses_invalid_ids_and_existing_directories(self):
         result = run(TOOL, "new", self.directory / "x", "--id", "Bad_ID", "--no-git")

@@ -316,6 +316,10 @@ LAYERSERIES_COMPAT_{collection} = "{LAYER_SERIES}"
 '''
 
 
+def can_pack_scaffold(options: argparse.Namespace) -> bool:
+    return options.backend == "sh" and not options.screen_app
+
+
 def build_readme(options: argparse.Namespace, repository: str) -> str:
     screen = options.screen_app
     layout = [
@@ -340,7 +344,7 @@ def build_readme(options: argparse.Namespace, repository: str) -> str:
         f"**{options.name}**. Turn the knob or tap to select an action.\n" if screen else ""
     )
     build_intro = ""
-    if options.backend == "sh" and not screen:
+    if can_pack_scaffold(options):
         build_intro = (
             "\nThis extension has no compiled code, so one package installs on every OneKVM\n"
             "machine. Build it without the OneKVM build environment"
@@ -456,9 +460,10 @@ def command_new(options: argparse.Namespace) -> None:
     if not options.no_git and not (target / ".git").exists():
         subprocess.run(["git", "init", "-q", "-b", "main", str(target)], check=True)
     print(f"Created {package} in {target}")
-    print("Next: commit the files, then run")
-    print(f"  {DEVKIT / 'tools/onekvm-ext'} check {target}")
-    print(f"  {DEVKIT / 'tools/onekvm-ext'} register {target}")
+    local = can_pack_scaffold(options)
+    print("Next: check and package locally" if local else "Next: commit the files, then run")
+    for action in ("check", "pack" if local else "register"):
+        print("  " + shlex.join([str(DEVKIT / "tools/onekvm-ext"), action, str(target)]))
 
 
 # ---------------------------------------------------------------- check
