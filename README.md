@@ -8,10 +8,12 @@ device screen, or a network service that uses OneKVM video and audio.
 
 ## Start with a coding agent
 
-Open a coding agent such as Codex CLI or Claude Code in an empty directory and send this prompt. The agent needs permission to read and write project files and run commands. Regular web chats in ChatGPT, Gemini or Grok cannot perform this task.
+On desktop, switch to **Code** in the [Claude](https://code.claude.com/docs/en/desktop-quickstart) sidebar or select **Codex** in the [ChatGPT](https://learn.chatgpt.com/docs/quickstart) product selector. Open an empty local folder and send the prompt below. If you already sent it in a regular chat, send it again after switching.
+
+You can also start Codex CLI or Claude Code in an empty directory. Regular web chats cannot perform this task.
 
 ```text
-If this is a regular web chat or you cannot read and write files and run commands in my project folder, reply only with “This environment cannot handle this task. Send this prompt to a coding agent such as Codex CLI or Claude Code.” and stop. Otherwise, clone https://github.com/onekvm/onekvm-extension-devkit.git and follow docs/en/agent-setup.md to set up my OneKVM development environment and create my first plugin.
+In a regular web chat, reply only with “This environment cannot handle this task. Use a coding agent such as Codex CLI or Claude Code.” and stop. In a regular desktop chat, only tell me how to switch modes in the current app (Code in the Claude sidebar, Codex in the ChatGPT product selector), open a local project folder and resend this prompt. Then stop. If you are in coding mode but cannot read and write files and run commands in the project folder, state only which permissions are missing and stop. Otherwise, clone https://github.com/onekvm/onekvm-extension-devkit.git and follow docs/en/agent-setup.md to set up my OneKVM development environment and create my first plugin.
 ```
 
 The agent confirms the feature and plan with you, then creates and checks

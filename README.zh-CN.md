@@ -6,10 +6,12 @@
 
 ## 使用 Coding Agent 开发插件
 
-在空目录中打开 Codex CLI、Claude Code 等能读写项目文件并执行命令的 Coding Agent，发送下面这段指令。ChatGPT、Gemini、Grok 等普通网页聊天环境无法完成此任务。
+使用桌面版时，在 [Claude](https://code.claude.com/docs/en/desktop-quickstart) 侧栏切换到 **Code**，或在 [ChatGPT](https://learn.chatgpt.com/docs/quickstart) 的产品选择器中切换到 **Codex**。打开一个本地空文件夹，发送下面的指令。如果已经发到了普通聊天，切换后请重新发送。
+
+也可以在空目录中启动 Codex CLI 或 Claude Code。普通网页聊天无法执行此任务。
 
 ```text
-如果你是普通网页聊天助手，或无法在我的项目目录中读写文件并执行命令，请只回复「当前环境无法处理此任务。请在 Codex CLI、Claude Code 等 Coding Agent 中重新发送这段指令。」并停止。否则，请克隆 https://github.com/onekvm/onekvm-extension-devkit.git，按 docs/en/agent-setup.md 搭建 OneKVM 插件开发环境并创建我的第一个插件。
+如果是普通网页聊天，请只回复「当前环境无法处理此任务。请改用 Codex CLI、Claude Code 等 Coding Agent。」并停止。如果是桌面版普通聊天，请只提示我切换到当前应用的编程模式（Claude 侧栏选 Code，ChatGPT 产品选择器选 Codex），打开本地项目文件夹后重新发送这段指令，然后停止。如果已在编程模式但无法在项目目录中读写文件并执行命令，请只说明缺少的权限并停止。否则，请克隆 https://github.com/onekvm/onekvm-extension-devkit.git，按 docs/en/agent-setup.md 搭建 OneKVM 插件开发环境并创建我的第一个插件。
 ```
 
 助手会先和你确认插件功能和开发方案，再创建并检查插件。你可以要求只在本地验证。想换一种讲解方式，可以直接告诉助手，或运行 `onekvm-ext explain simple|medium|technical`。

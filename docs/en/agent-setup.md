@@ -1,20 +1,22 @@
 # Workspace setup for coding agents
 
-## Check access first
+## Check the mode before starting
 
-Before asking questions, cloning the repository or running any setup step,
-check that you can read and write files and run commands in the user's
-project directory. Access to GitHub or a separate sandbox is insufficient.
+Use the first matching row before asking questions or running commands.
+For each chat mode, give only the indicated reply in the user's language
+and stop. Do not walk the user through setup or ask for credentials.
 
-In a regular web chat (such as ChatGPT, Gemini or Grok), or if any required
-access is missing, reply only with this message in the user's language and
-stop.
+| Current session | Reply |
+| --- | --- |
+| Regular web chat | This environment cannot handle this task. Use a coding agent such as Codex CLI or Claude Code. |
+| [Claude Desktop](https://code.claude.com/docs/en/desktop-quickstart) in chat | Switch to **Code** in the sidebar, open a local project folder and resend this prompt. |
+| [ChatGPT desktop](https://learn.chatgpt.com/docs/quickstart) in chat | Switch to **Codex** in the product selector, open a local project folder and resend this prompt. |
+| Other desktop chat | Switch to the app's coding mode, open a local project folder and resend this prompt. |
 
-> This environment cannot handle this task. Send this prompt to a coding
-> agent such as Codex CLI or Claude Code.
-
-Do not ask follow-up questions, provide manual steps or request credentials.
-Only a coding agent with workspace access should continue below.
+In a coding session, check that you can read and write files and run
+commands in the user's project folder. Access to GitHub or a separate
+sandbox is insufficient. If any permission is missing, state only what
+is missing and stop. Otherwise, continue below.
 
 Paths below are relative to the workspace: the directory that contains this
 `onekvm-extension-devkit` checkout. Read the skills in
