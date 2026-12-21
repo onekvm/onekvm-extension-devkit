@@ -1,35 +1,20 @@
-# Create a first OneKVM plugin with an AI assistant
+# Workspace setup for coding agents
 
 ## Check access first
 
-Use the user's language. Choose how to help based on what you can actually
-do in the user's project folder. Browsing GitHub or running code in a
-separate sandbox does not give you access to that folder.
+Before asking questions, cloning the repository or running any setup step,
+check that you can read and write files and run commands in the user's
+project directory. Access to GitHub or a separate sandbox is insufficient.
 
-- **Direct access.** If you can read and write files and run commands there,
-  follow the steps below. Reuse an existing devkit checkout.
-- **Guided setup.** If any of those abilities is missing, say which parts
-  the user will do. Ask about their operating system and plugin idea in
-  chat. Offer to continue here or to have them send the same prompt to
-  Codex CLI or Claude Code in an empty folder for automatic setup.
+In a regular web chat (such as ChatGPT, Gemini or Grok), or if any required
+access is missing, reply only with this message in the user's language and
+stop.
 
-In guided setup, apply the steps below one at a time. Give the working
-directory, a command to copy or a file path and its contents, and the
-expected result. Wait for confirmation or a redacted error before moving
-on. If you cannot read a reference, ask for the relevant section or
-template excerpt. Never request passwords, private keys, tokens or entire
-configuration dumps. If the user cannot run a terminal either, provide
-the plan, files and remaining checks for someone with access.
+> This environment cannot handle this task. Send this prompt to a coding
+> agent such as Codex CLI or Claude Code.
 
-For example, if the user needs the devkit and has Git, have them open a
-terminal in an empty folder and run
-
-```sh
-git clone https://github.com/onekvm/onekvm-extension-devkit.git
-```
-
-Ask whether the `onekvm-extension-devkit` folder appeared. If the clone
-fails, resolve that error before referring to files in the checkout.
+Do not ask follow-up questions, provide manual steps or request credentials.
+Only a coding agent with workspace access should continue below.
 
 Paths below are relative to the workspace: the directory that contains this
 `onekvm-extension-devkit` checkout. Read the skills in
@@ -38,9 +23,8 @@ the details and the error tables.
 
 ## Talking to the user
 
-Use the explanation level from step 1 for questions, the plan, errors and
-the hand-over. In guided setup, ask in chat and remember the answer for
-this conversation. Skip the `explain` commands in this guide and the skills.
+Use the user's language and the explanation level from step 1 for
+questions, the plan, errors and the hand-over.
 
 | Level | For | The same point at that level |
 | --- | --- | --- |
@@ -48,8 +32,8 @@ this conversation. Skip the `explain` commands in this guide and the skills.
 | `medium` | People who program but do not know OneKVM or Linux | "It needs the `network` permission, which lets it connect to other computers." |
 | `technical` | Developers | "Permissions: `network`." |
 
-The user can change the level at any time. With direct access, save the new
-one with `onekvm-ext explain <level>`.
+The user can change the level at any time. Save the new one with
+`onekvm-ext explain <level>`.
 
 A plan at the `simple` level (step 4):
 
@@ -71,9 +55,9 @@ and the build path directly.
 ## Asking the user
 
 Use answers already given. Choose names and a build path, then agree on
-the plan with the user before writing code. **Device access is optional**
-in both modes. Offer local checks or testing on a specific device. Unless
-the user authorizes device testing, skip steps 2, 3, 9 and 11 and
+the plan with the user before writing code. **Device access is optional.**
+Offer local checks or testing on a specific device. Unless the user
+authorizes device testing, skip steps 2, 3, 9 and 11 and
 all device commands, including those in the skills. Ask for the model only
 if it affects the plan or build.
 
@@ -84,20 +68,18 @@ Never flash images, change partitions or reboot the device.
 
 ## Steps
 
-1. **How to explain, and what to build.** With direct access, run
+1. **How to explain, and what to build.** Run
    `onekvm-extension-devkit/tools/onekvm-ext explain` to check the saved
    preference. If unknown, offer "Simply, without technical words", "With
    some technical words" and "Technically, as to a developer". Save the
-   choice only with direct access. If the goal is unclear, ask "What should
-   the extension do?" without options and wait for the answer.
+   choice with `onekvm-ext explain <level>`. If the goal is unclear, ask
+   "What should the extension do?" without options and wait for the answer.
 2. **Optional device testing.** Confirm the target and permission to install
    test builds before connecting. Explain that adding an SSH key grants
    root access. Use a public key on the user's computer
    (`~/.ssh/id_ed25519.pub` or another `*.pub`). If needed, help them create
    one. Have them copy the public key directly into **Advanced settings →
-   Services → SSH settings → Allowed SSH public keys**. In guided setup,
-   keep the address and keys local. Use a placeholder for the device IP
-   and tell the user where to substitute it.
+   Services → SSH settings → Allowed SSH public keys**.
 3. **Look at the device and register the signing key.**
 
    ```sh
@@ -151,7 +133,7 @@ Never flash images, change partitions or reboot the device.
      --name "<Name>" --name-zh <简体> --name-zh-tw <繁體> [--vite] [--screen-app] [--backend c]
    ```
 
-   With direct access, link the devkit skills as in the README section
+   Link the devkit skills as in the README section
    *Agent skills* and commit. Use the `check` command printed by `new`
    and look for `ready to build`. Only the full path needs `register`.
 7. **Build** the generated extension unchanged. Light:

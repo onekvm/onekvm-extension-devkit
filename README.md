@@ -6,25 +6,17 @@ Build extensions (plugins) for OneKVM devices. An extension is an IPK package
 that can add a page to the web UI, commands, background services, Apps on the
 device screen, or a network service that uses OneKVM video and audio.
 
-## Build a plugin with AI
+## Start with a coding agent
 
-Send this prompt to your assistant, then describe the plugin you want.
+Open a coding agent such as Codex CLI or Claude Code in an empty directory and send this prompt. The agent needs permission to read and write project files and run commands. Regular web chats in ChatGPT, Gemini or Grok cannot perform this task.
 
 ```text
-Help me create my first OneKVM plugin. If you can read and write files and run commands in my project folder, clone https://github.com/onekvm/onekvm-extension-devkit.git and follow docs/en/agent-setup.md. Otherwise, explain your limits and mention I can reuse this prompt in Codex CLI or Claude Code on my computer. To guide me here, ask about my operating system and plugin idea, then give me one command or file at a time to copy. Wait for my reply after each step. If you cannot read the guide, ask me to paste the relevant section. Never ask for passwords, private keys or tokens. Ask before connecting to my device. Say what remains unverified.
+If this is a regular web chat or you cannot read and write files and run commands in my project folder, reply only with “This environment cannot handle this task. Send this prompt to a coding agent such as Codex CLI or Claude Code.” and stop. Otherwise, clone https://github.com/onekvm/onekvm-extension-devkit.git and follow docs/en/agent-setup.md to set up my OneKVM development environment and create my first plugin.
 ```
 
-- In **web chat** with ChatGPT, Gemini or Grok, save the files and run the
-  commands yourself if the assistant has no access to your computer.
-  Share only redacted results or errors. If it cannot open the repository,
-  paste the section it needs from the [setup guide](docs/en/agent-setup.md).
-- For **automatic setup**, open Codex CLI or Claude Code in an empty directory
-  and send the same prompt. The agent confirms the plan with you, then
-  creates and checks the plugin. To change how it explains things, ask
-  the agent or run `onekvm-ext explain simple|medium|technical`.
-
-You can create and package a plugin without a device. Try “Build a web
-counter and test it on my computer. Leave the device disconnected.”
+The agent confirms the feature and plan with you, then creates and checks
+the plugin. You can ask for local checks only. To change how it explains
+things, ask the agent or run `onekvm-ext explain simple|medium|technical`.
 
 > [!WARNING]
 > Adding your SSH public key gives your computer root access to the device.

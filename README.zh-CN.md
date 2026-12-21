@@ -4,18 +4,15 @@
 
 为 OneKVM 设备开发插件（扩展）。插件是一个 IPK 软件包，可以为 Web 界面添加页面，提供命令、后台服务、设备屏幕上的 App，或使用 OneKVM 音视频的网络服务。
 
-## 用 AI 开发插件
+## 使用 Coding Agent 开发插件
 
-把下面这段话发给 AI，再告诉它你想做什么插件。
+在空目录中打开 Codex CLI、Claude Code 等能读写项目文件并执行命令的 Coding Agent，发送下面这段指令。ChatGPT、Gemini、Grok 等普通网页聊天环境无法完成此任务。
 
 ```text
-帮我创建第一个 OneKVM 插件。若能在我的项目目录读写文件并运行命令，请克隆 https://github.com/onekvm/onekvm-extension-devkit.git 并按 docs/en/agent-setup.md 操作。否则请说明限制，提示我可把这段话发给本机的 Codex CLI 或 Claude Code。在这里继续时，先问我用什么系统、想做什么功能，再给我可复制的命令或文件内容，每次一步，等我反馈。读不到指南就请我粘贴相关段落。不要索取密码、私钥或令牌。连接设备前先征得我同意。说明哪些步骤尚未验证。
+如果你是普通网页聊天助手，或无法在我的项目目录中读写文件并执行命令，请只回复「当前环境无法处理此任务。请在 Codex CLI、Claude Code 等 Coding Agent 中重新发送这段指令。」并停止。否则，请克隆 https://github.com/onekvm/onekvm-extension-devkit.git，按 docs/en/agent-setup.md 搭建 OneKVM 插件开发环境并创建我的第一个插件。
 ```
 
-- 用 ChatGPT、Gemini 或 Grok **网页版**时，如果 AI 无法操作你的电脑，由你在本地保存文件、运行命令。只回传脱敏后的结果或报错。AI 打不开仓库时，从[开发指南](docs/en/agent-setup.md)复制它需要的段落。
-- 想让助手**自动创建**，在空目录打开 Codex CLI 或 Claude Code，发送同一段话。助手会先和你确认方案，再创建并检查插件。想换一种讲解方式，可以直接告诉助手，或运行 `onekvm-ext explain simple|medium|technical`。
-
-创建和本地打包不需要连接设备。想先试试，可以说「做一个网页计数器，先在电脑上验证，不连接设备」。
+助手会先和你确认插件功能和开发方案，再创建并检查插件。你可以要求只在本地验证。想换一种讲解方式，可以直接告诉助手，或运行 `onekvm-ext explain simple|medium|technical`。
 
 > [!WARNING]
 > 添加 SSH 公钥后，你的电脑可以用 root 身份登录设备。实机测试完成后，请先运行
