@@ -4,20 +4,21 @@
 
 为 OneKVM 设备开发插件（扩展）。插件是一个 IPK 软件包，可以为 Web 界面添加页面，提供命令、后台服务、设备屏幕上的 App，或使用 OneKVM 音视频的网络服务。
 
-## 用编码代理开始
+## 用 AI 开发插件
 
-在空目录中打开 Claude Code、Codex 或其他编码代理，发送：
+把下面这段话发给 AI，再告诉它你想做什么插件。
 
 ```text
-克隆 https://github.com/onekvm/onekvm-extension-devkit.git，阅读并按其中的 docs/en/agent-setup.md 帮我搭建 OneKVM 插件开发环境，并创建第一个插件。
+帮我创建第一个 OneKVM 插件。若能在我的项目目录读写文件并运行命令，请克隆 https://github.com/onekvm/onekvm-extension-devkit.git 并按 docs/en/agent-setup.md 操作。否则请说明限制，提示我可把这段话发给本机的 Codex CLI 或 Claude Code。在这里继续时，先问我用什么系统、想做什么功能，再给我可复制的命令或文件内容，每次一步，等我反馈。读不到指南就请我粘贴相关段落。不要索取密码、私钥或令牌。连接设备前先征得我同意。说明哪些步骤尚未验证。
 ```
 
-代理会问你希望怎么解释（大白话、带一些技术词，或完全技术化）、要做什么、要设备的访问权限，
-再给你看实现计划，然后构建、安装并测试插件。之后想换解释方式，直接告诉代理，或运行
-`onekvm-ext explain simple|medium|technical`。
+- 用 ChatGPT、Gemini 或 Grok **网页版**时，如果 AI 无法操作你的电脑，由你在本地保存文件、运行命令。只回传脱敏后的结果或报错。AI 打不开仓库时，从[开发指南](docs/en/agent-setup.md)复制它需要的段落。
+- 想让助手**自动创建**，在空目录打开 Codex CLI 或 Claude Code，发送同一段话。助手会先和你确认方案，再创建并检查插件。想换一种讲解方式，可以直接告诉助手，或运行 `onekvm-ext explain simple|medium|technical`。
+
+创建和本地打包不需要连接设备。想先试试，可以说「做一个网页计数器，先在电脑上验证，不连接设备」。
 
 > [!WARNING]
-> 开发期间，你的电脑可以用 root 身份通过 SSH 登录设备。完成后，请先运行
+> 添加 SSH 公钥后，你的电脑可以用 root 身份登录设备。实机测试完成后，请先运行
 > `onekvm-ext untrust root@<device IP>` 删除签名公钥，再在
 > **高级设置 → 服务 → SSH 设置 → 允许的 SSH 公钥** 中删除你的 SSH 公钥。
 > 如果不再需要 SSH，请在 **高级设置 → 服务** 中停止 SSH 并关闭 **开机启动**。
@@ -26,16 +27,17 @@
 
 | 插件内容 | 构建方式 | 需要 |
 | --- | --- | --- |
-| Web 页面和 Shell 脚本 | `onekvm-ext pack`：一个 IPK 适用所有设备 | Python 3.10+、Git、Make、GnuPG、SSH；Vite 页面另需 Node.js 20 或 22+ |
+| Web 页面和 Shell 脚本 | `onekvm-ext pack`：一个 IPK 适用所有设备 | Python 3.10+、Git、GNU Make、GnuPG，Vite 页面另需 Node.js 20 或 22+ 和 npm |
 | 原生代码、屏幕 App 或运行时镜像 | `onekvm-distro`：每种架构一个 IPK | x86_64 Linux、Docker 或 Podman、100 GB 以上磁盘；首次构建需要数小时 |
-
-先把 SSH 公钥添加到设备，见[实机调试](docs/zh/debugging.md#准备设备)。然后用 `trust` 把你的签名公钥登记到设备（密钥在首次使用时创建）：
-`pack` 为每个软件包签名，`deploy` 先在设备上验签再安装。
 
 新建的插件是一个计数器，把它改成你要的功能即可。动手前先做计划：
 [`onekvm-extension-create`](skills/onekvm-extension-create/SKILL.md#plan) 技能的 *Plan* 一节列出了要决定的事项。
 
+要在设备上试用时，再按[实机调试](docs/zh/debugging.md#准备设备)准备 SSH 客户端和公钥。`trust` 在设备上登记签名公钥，`deploy` 在设备上验签后安装。
+
 ### Web 页面和 Shell
+
+在空目录打开终端，创建、检查并打包计数器。
 
 ```sh
 git clone https://github.com/onekvm/onekvm-extension-devkit.git
@@ -43,10 +45,20 @@ onekvm-extension-devkit/tools/onekvm-ext new onekvm-extension-counter \
   --name Counter --name-zh 计数器 --name-zh-tw 計數器
 cd onekvm-extension-counter
 T=../onekvm-extension-devkit/tools/onekvm-ext
-$T trust root@<device IP>    # 每台设备一次
-ipk=$($T pack .)
-$T deploy root@<device IP> "$ipk"
-$T invoke root@<device IP> counter increment
+"$T" check .
+ipk=$("$T" pack .)
+printf '%s\n' "$ipk"
+```
+
+检查通过会显示 `ready to build`，打包完成会输出以 `_all.ipk` 结尾的路径。首次打包会在本机创建签名密钥。请保留 IPK 和旁边的 `.asc` 签名文件。
+
+要安装时，在同一终端把示例 IP 换成测试设备的地址。以下操作会安装或替换 `counter` 并启用它。
+
+```sh
+device=root@192.168.1.25
+"$T" trust "$device"    # 每台设备一次
+"$T" deploy "$device" "$ipk"
+"$T" invoke "$device" counter increment
 ```
 
 在 Web 界面中打开 **插件 → 计数器**。修改后重新运行 `pack` 和 `deploy`。
