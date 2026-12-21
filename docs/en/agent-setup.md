@@ -2,21 +2,47 @@
 
 ## Check the mode before starting
 
-Use the first matching row before asking questions or running commands.
-For each chat mode, give only the indicated reply in the user's language
-and stop. Do not walk the user through setup or ask for credentials.
+Identify the app and active mode from the session before asking questions
+or running commands. A model name alone cannot identify the app. For
+example, a Claude model in Copilot uses Copilot's controls. Respond in the
+user's language with **only the relevant suggestion**. Never return a list
+of clients, walk the user through manual setup or ask for credentials.
 
-| Current session | Reply |
+**Ordinary web chat.** Say in one sentence that this environment cannot
+handle the task and the user needs a coding agent. Name one suitable tool
+and stop. Examples include ChatGPT → Codex CLI, Claude → Claude Code,
+Gemini → [Antigravity CLI](https://antigravity.google/docs/getting-started/?tab=cli),
+Grok → [Grok Build](https://docs.grok.com/build/agents-window/agent/overview),
+Qwen → [Qwen Code](https://qwenlm.github.io/qwen-code-docs/en/users/overview/)
+and Kimi → [Kimi Code CLI](https://moonshotai.github.io/kimi-cli/en/).
+
+**Chat, read-only or planning modes in a desktop app, editor or terminal.**
+Tell the user how to switch modes in their current app, open the local
+project folder and resend the prompt. Then stop. For example, “In Cline,
+switch from Plan to Act, open your project folder and resend this prompt.”
+
+| Current app | Mode or control |
 | --- | --- |
-| Regular web chat | This environment cannot handle this task. Use a coding agent such as Codex CLI or Claude Code. |
-| [Claude Desktop](https://code.claude.com/docs/en/desktop-quickstart) in chat | Switch to **Code** in the sidebar, open a local project folder and resend this prompt. |
-| [ChatGPT desktop](https://learn.chatgpt.com/docs/quickstart) in chat | Switch to **Codex** in the product selector, open a local project folder and resend this prompt. |
-| Other desktop chat | Switch to the app's coding mode, open a local project folder and resend this prompt. |
+| [Claude Desktop](https://code.claude.com/docs/en/desktop-quickstart) | **Code** in the sidebar |
+| [ChatGPT desktop](https://learn.chatgpt.com/docs/quickstart) | **Codex** in the product selector |
+| [Cursor](https://cursor.com/docs/agent/modes) or [Grok Build](https://docs.grok.com/build/agents-window/agent/plan-mode) | **Agent** in the mode picker |
+| [VS Code with GitHub Copilot](https://code.visualstudio.com/docs/agents/run/agent-harnesses) | **Agent** in the agent picker |
+| [Gemini Code Assist](https://docs.cloud.google.com/gemini/docs/codeassist/use-agentic-chat-pair-programmer) | **Agent** toggle in VS Code or **Agent** tab in IntelliJ |
+| [JetBrains AI Chat](https://www.jetbrains.com/help/ai-assistant/ai-chat.html) | Choose an available coding agent under **Agents** |
+| [TRAE](https://docs.trae.ai/ide/get-started-with-the-agent-window) | **Agent** window |
+| [Devin Local](https://docs.devin.ai/desktop/devin-local/modes) or [Windsurf Cascade](https://docs.devin.ai/desktop/cascade) where available | **Code** |
+| [Cline](https://docs.cline.bot/core-workflows/plan-and-act) | **Act** |
+| [OpenCode](https://opencode.ai/docs/agents/) | **Build** |
+| [Zed](https://zed.dev/docs/ai/agent-profiles) | **Write** profile in the Agent Panel |
 
-In a coding session, check that you can read and write files and run
-commands in the user's project folder. Access to GitHub or a separate
-sandbox is insufficient. If any permission is missing, state only what
-is missing and stop. Otherwise, continue below.
+Use the controls available in the installed version, including for other
+apps. If the client or switch is unknown, recommend a coding agent with
+project access and stop without guessing menu names.
+
+**Coding mode.** Check that you can read and write files and run commands
+in the user's project folder. GitHub access or a separate sandbox is
+insufficient. If access is missing, state only what is missing and stop.
+Normal per-command approval prompts are fine. Continue below when ready.
 
 Paths below are relative to the workspace: the directory that contains this
 `onekvm-extension-devkit` checkout. Read the skills in

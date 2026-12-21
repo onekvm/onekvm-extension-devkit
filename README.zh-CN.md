@@ -6,12 +6,17 @@
 
 ## 使用 Coding Agent 开发插件
 
-使用桌面版时，在 [Claude](https://code.claude.com/docs/en/desktop-quickstart) 侧栏切换到 **Code**，或在 [ChatGPT](https://learn.chatgpt.com/docs/quickstart) 的产品选择器中切换到 **Codex**。打开一个本地空文件夹，发送下面的指令。如果已经发到了普通聊天，切换后请重新发送。
+在编程助手中打开一个本地空文件夹，选择能读写文件并执行命令的模式，然后发送下面的指令。普通网页聊天无法完成此任务。
 
-也可以在空目录中启动 Codex CLI 或 Claude Code。普通网页聊天无法执行此任务。
+| 软件 | 使用方式 |
+| --- | --- |
+| [Claude 桌面版](https://code.claude.com/docs/en/desktop-quickstart) / [ChatGPT 桌面版](https://learn.chatgpt.com/docs/quickstart) | Claude 在侧栏选 **Code**，ChatGPT 在产品选择器选 **Codex** |
+| [Cursor](https://cursor.com/docs/agent/modes)、[VS Code Copilot](https://code.visualstudio.com/docs/agents/run/agent-harnesses)、[Gemini Code Assist](https://docs.cloud.google.com/gemini/docs/codeassist/use-agentic-chat-pair-programmer) | 选 **Agent** |
+| [Cline](https://docs.cline.bot/core-workflows/plan-and-act) / [OpenCode](https://opencode.ai/docs/agents/) / [Zed](https://zed.dev/docs/ai/agent-profiles) | 分别选 **Act**、**Build**、**Write** |
+| Codex CLI、Claude Code、Qwen Code 等命令行工具 | 在项目目录启动工具 |
 
 ```text
-如果是普通网页聊天，请只回复「当前环境无法处理此任务。请改用 Codex CLI、Claude Code 等 Coding Agent。」并停止。如果是桌面版普通聊天，请只提示我切换到当前应用的编程模式（Claude 侧栏选 Code，ChatGPT 产品选择器选 Codex），打开本地项目文件夹后重新发送这段指令，然后停止。如果已在编程模式但无法在项目目录中读写文件并执行命令，请只说明缺少的权限并停止。否则，请克隆 https://github.com/onekvm/onekvm-extension-devkit.git，按 docs/en/agent-setup.md 搭建 OneKVM 插件开发环境并创建我的第一个插件。
+按当前软件和模式判断，不凭模型名猜。用我的语言回复，切勿照抄清单。普通网页聊天只回复一句，说明当前环境无法处理，需要 Coding Agent，并推荐一款对应工具（ChatGPT → Codex CLI, Claude → Claude Code, Gemini → Antigravity CLI, Grok → Grok Build, Qwen → Qwen Code, Kimi → Kimi Code CLI），然后停止。桌面版、编辑器或终端若只能聊天、只读或仅能规划，请只提示我切换到本软件的编程模式（Claude 侧栏选 Code，ChatGPT 产品选择器选 Codex，Cursor / Grok Build / VS Code Copilot / Gemini Code Assist → Agent, JetBrains AI Chat → Agents, TRAE → Agent window, Devin Local / Windsurf Cascade → Code, Cline → Act, OpenCode → Build, Zed → Write），打开本地项目文件夹后重新发送指令，然后停止。其他软件按实际入口提示，无法确认时建议使用 Coding Agent，不要编造菜单。已在编程模式但无法在项目目录中读写文件并执行命令时，只说明缺少的权限并停止。只有具备这些能力时，才克隆 https://github.com/onekvm/onekvm-extension-devkit.git，按 docs/en/agent-setup.md 搭建 OneKVM 插件开发环境并创建我的第一个插件。
 ```
 
 助手会先和你确认插件功能和开发方案，再创建并检查插件。你可以要求只在本地验证。想换一种讲解方式，可以直接告诉助手，或运行 `onekvm-ext explain simple|medium|technical`。

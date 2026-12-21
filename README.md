@@ -8,12 +8,17 @@ device screen, or a network service that uses OneKVM video and audio.
 
 ## Start with a coding agent
 
-On desktop, switch to **Code** in the [Claude](https://code.claude.com/docs/en/desktop-quickstart) sidebar or select **Codex** in the [ChatGPT](https://learn.chatgpt.com/docs/quickstart) product selector. Open an empty local folder and send the prompt below. If you already sent it in a regular chat, send it again after switching.
+Open an empty local folder in a coding assistant, choose a mode that can read and write files and run commands, then send the prompt below. Regular web chat cannot perform this task.
 
-You can also start Codex CLI or Claude Code in an empty directory. Regular web chats cannot perform this task.
+| App | How to start |
+| --- | --- |
+| [Claude Desktop](https://code.claude.com/docs/en/desktop-quickstart) / [ChatGPT desktop](https://learn.chatgpt.com/docs/quickstart) | Select **Code** in the Claude sidebar or **Codex** in the ChatGPT product selector |
+| [Cursor](https://cursor.com/docs/agent/modes), [VS Code Copilot](https://code.visualstudio.com/docs/agents/run/agent-harnesses), [Gemini Code Assist](https://docs.cloud.google.com/gemini/docs/codeassist/use-agentic-chat-pair-programmer) | Select **Agent** |
+| [Cline](https://docs.cline.bot/core-workflows/plan-and-act) / [OpenCode](https://opencode.ai/docs/agents/) / [Zed](https://zed.dev/docs/ai/agent-profiles) | Select **Act** in Cline, **Build** in OpenCode or **Write** in Zed |
+| Codex CLI, Claude Code, Qwen Code and other terminal tools | Start the tool in the project directory |
 
 ```text
-In a regular web chat, reply only with “This environment cannot handle this task. Use a coding agent such as Codex CLI or Claude Code.” and stop. In a regular desktop chat, only tell me how to switch modes in the current app (Code in the Claude sidebar, Codex in the ChatGPT product selector), open a local project folder and resend this prompt. Then stop. If you are in coding mode but cannot read and write files and run commands in the project folder, state only which permissions are missing and stop. Otherwise, clone https://github.com/onekvm/onekvm-extension-devkit.git and follow docs/en/agent-setup.md to set up my OneKVM development environment and create my first plugin.
+Use my language and the actual app and mode. Never infer the app from the model or repeat the list. In a regular web chat, reply only with one sentence saying this environment cannot handle the task and recommending one suitable coding agent (ChatGPT → Codex CLI, Claude → Claude Code, Gemini → Antigravity CLI, Grok → Grok Build, Qwen → Qwen Code, Kimi → Kimi Code CLI), then stop. In a desktop app, editor or terminal limited to chat, read-only or plan mode, tell me how to switch to coding mode in this app only (Code in the Claude sidebar, Codex in the ChatGPT product selector, Cursor / Grok Build / VS Code Copilot / Gemini Code Assist → Agent, JetBrains AI Chat → Agents, TRAE → Agent window, Devin Local / Windsurf Cascade → Code, Cline → Act, OpenCode → Build, Zed → Write), open a local project folder and resend this prompt, then stop. For other apps, use their actual controls. If unsure, suggest a coding agent without inventing menus. In coding mode, if you cannot read and write files and run commands in the project folder, state only the missing permissions and stop. Only with those capabilities, clone https://github.com/onekvm/onekvm-extension-devkit.git and follow docs/en/agent-setup.md to set up my OneKVM development environment and create my first plugin.
 ```
 
 The agent confirms the feature and plan with you, then creates and checks
