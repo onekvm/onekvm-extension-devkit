@@ -246,6 +246,7 @@ class Validator:
         # Packages built for "all" machines: the host accepts a manifest without an architecture.
         self.arch_independent = arch_independent
         self.errors: list[str] = []
+        self.layout_settings: set[str] | None = None
 
     def error(self, message: str) -> None:
         self.errors.append(message)
@@ -951,7 +952,8 @@ class Validator:
             return
         properties = schema.get("properties") if isinstance(schema, dict) else None
         properties = properties if isinstance(properties, dict) else {}
-        seen = set()
+        self.layout_settings = set()
+        seen = self.layout_settings
         for section in layout["sections"]:
             if (not isinstance(section, dict) or set(section) != {"title", "i18n", "columns", "settings"}
                     or not isinstance(section["title"], str) or not section["title"].strip() or len(section["title"]) > 80
@@ -1000,6 +1002,7 @@ class Validator:
             item.get("name") for item in methods if isinstance(item, dict) and isinstance(item.get("name"), str)
         } if isinstance(methods, list) else set()
         screen_ids = set()
+        has_service_access = False
         for field, fields in (
             ("extension_points", {"id", "version", "aliases"}),
             ("contributions", {"point", "id", "version", "data", "method"}),
@@ -1043,6 +1046,12 @@ class Validator:
                     data = entry.get("data")
                     if len(json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")) > 16384:
                         self.error("contribution data exceeds 16 KiB")
+                    if point == "web.service-access":
+                        if has_service_access or version != 1:
+                            self.error("web.service-access requires exactly one version 1 declaration")
+                        else:
+                            self.service_access(item_id, doc)
+                        has_service_access = True
                     is_static_widget = point == "screen-display.widget" and (not isinstance(data, dict) or "bundle" not in data)
                     if version == 1 and point in SCREEN_POINTS and not is_static_widget:
                         if item_id in screen_ids:
@@ -1052,6 +1061,72 @@ class Validator:
                 if key in seen:
                     self.error(f"duplicate {field} entry")
                 seen.add(key)
+
+    def service_access(self, item_id: str, doc: dict[str, Any]) -> None:
+        page = doc.get("page")
+        if not isinstance(page, dict) or page.get("renderer") != "layout":
+            self.error("web.service-access requires a layout page")
+        schema = doc.get("settings_schema")
+        fields = schema.get("properties") if isinstance(schema, dict) else None
+        if not isinstance(fields, dict):
+            self.error("web.service-access requires settings_schema.properties")
+            return
+
+        def field(name: Any) -> dict[str, Any]:
+            prop = fields.get(name) if isinstance(name, str) else None
+            if not isinstance(prop, dict):
+                return {}
+            if self.layout_settings is not None and name not in self.layout_settings:
+                self.error(f"web.service-access setting {name!r} is missing from the layout")
+            return prop
+
+        switch = field("service_enabled")
+        if switch.get("type") != "boolean" or switch.get("readOnly"):
+            self.error("web.service-access requires a writable boolean service_enabled")
+        path = self.packaged_file(f"web/{item_id}.json", "web.service-access")
+        if path is None:
+            return
+        try:
+            rules = self.require_object(json.loads(path.read_text(encoding="utf-8")), "web.service-access")
+        except (OSError, ValueError, RecursionError) as error:
+            self.error(f"web.service-access cannot be read: {error}")
+            return
+        if rules is None:
+            return
+
+        address = field(rules.get("address"))
+        if address.get("type") != "string" or address.get("format") != "network-address":
+            self.error("web.service-access.address must name a network-address string")
+        auth = rules.get("authentication")
+        if auth == "service_enabled" or field(auth).get("type") != "boolean":
+            self.error("web.service-access.authentication must name a separate boolean")
+        password = rules.get("password")
+        secret = field(password)
+        pointers = doc.get("secret_fields")
+        if (secret.get("type") != "string" or secret.get("format") != "password"
+                or not isinstance(pointers, list) or f"/{password}" not in pointers):
+            self.error("web.service-access.password must name a password in secret_fields")
+        minimum, maximum = rules.get("minimumBytes"), secret.get("maxLength")
+        if type(minimum) is not int or type(maximum) is not int or not 1 <= minimum <= maximum:
+            self.error("web.service-access.minimumBytes must be an integer from 1 to the password maxLength")
+        for name in self.unique_strings(rules.get("remote", []), "web.service-access.remote"):
+            prop = field(name)
+            if prop.get("type") not in ("boolean", "string") or prop.get("format") == "password":
+                self.error(f"web.service-access.remote requires a non-secret boolean or string, got {name!r}")
+
+        for key in ("requireAuthentication", "requirePassword", "addressNotice"):
+            if key == "addressNotice" and key not in rules:
+                continue
+            texts = rules.get(key)
+            if not isinstance(texts, dict) or "default" not in texts:
+                self.error(f"web.service-access.{key} must contain default")
+                continue
+            for locale, text in texts.items():
+                if locale != "default" and not LOCALE.fullmatch(locale):
+                    self.error(f"web.service-access.{key} has invalid locale {locale!r}")
+                # Match the browser's string length in UTF-16 code units.
+                if not isinstance(text, str) or not text.strip() or len(text.encode("utf-16-le", "surrogatepass")) > 1024:
+                    self.error(f"web.service-access.{key}.{locale} must contain 1 to 512 UTF-16 code units")
 
     def screen_contribution(self, point: str, item_id: str, data: Any, doc: dict[str, Any], methods: set[str]) -> None:
         label = f"{point}/{item_id}.data"
