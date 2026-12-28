@@ -242,6 +242,26 @@ An `extension_points` entry declares `id` and `version`, with optional `aliases`
 
 A `contributions` entry declares `point`, local `id`, `version`, optional `data` and optional declared public `method`. ID segments and local IDs accept 1–63 lowercase letters, digits or hyphens and start with a letter or digit. Versions are positive 32-bit unsigned integers and must match the provider's active point. Local IDs must be unique per point. `data` is provider-defined JSON limited to 16 KiB encoded in UTF-8. The host namespaces items as `<contributor-id>/<id>` and resolves contributions from enabled extensions. Providers define data contracts for their own points, including `extend.mcp`, `extend.mqtt` and screen display points. [Extension registry](https://github.com/onekvm/onekvm-extension-host/blob/main/docs/extension-points.md)
 
+### Access checks for a service
+
+A plugin with a layout page can declare one `{"point":"web.service-access","id":"network","version":1}` entry in `contributions`. With this ID, install the following file as `web/network.json`. The ID names the file. The UI reads the same rules when saving settings, enabling a plugin and starting or restarting its service.
+
+```json
+{
+  "address": "bind",
+  "authentication": "verify",
+  "password": "phrase",
+  "minimumBytes": 8,
+  "remote": ["broker", "cloud"],
+  "requireAuthentication": {"default": "Enable authentication for remote access."},
+  "requirePassword": {"default": "Enter a password of 8–64 bytes."}
+}
+```
+
+Include the writable boolean `service_enabled` and all referenced settings in the layout. In this example, `bind` is a `network-address` string and `verify` is a separate boolean. Declare `phrase` as a `password` string with `maxLength: 64` and add `/phrase` to `secret_fields`. Lengths count UTF-8 bytes. The optional `remote` list names extra routes. A true boolean or nonblank string counts as remote even on a loopback address. Only a direct loopback listener with no remote routes can run without authentication.
+
+Use a nonempty `default` and translations of up to 512 UTF-16 code units each. An optional `addressNotice` uses the same format and appears under a non-loopback address. Run `onekvm-ext check` with `--payload-root` to check the installed file and references. Always enforce the same rules in the service before listening, including when started outside the browser.
+
 ### Screen display App
 
 The screen display provider accepts `screen-display.app` version 1. This example grants the App access to its own extension's declared `status` method and configuration.

@@ -242,6 +242,26 @@ API v2 打包检查会拒绝未知顶层字段。
 
 `contributions` 条目声明 `point`、本地 `id`、`version`、可选的 `data`，以及可选的已声明公开 `method`。ID 段和本地 ID 接受 1–63 个小写字母、数字或连字符，以字母或数字开头。版本是正的 32 位无符号整数，须与提供方的活动扩展点匹配。本地 ID 须在扩展点内唯一。`data` 是由提供方定义的 JSON，UTF-8 编码后限 16 KiB。宿主为条目添加命名空间，形成 `<contributor-id>/<id>`，并从已启用扩展解析贡献。各提供方定义其扩展点的数据契约，包括 `extend.mcp`、`extend.mqtt` 及屏幕显示扩展点。 [扩展点注册表](https://github.com/onekvm/onekvm-extension-host/blob/main/docs/extension-points.md)
 
+### 服务访问检查
+
+使用布局页的扩展可以在 `contributions` 中声明一项 `{"point":"web.service-access","id":"network","version":1}`。文件名由这项声明的 ID 决定。此例需要将以下内容安装到 `web/network.json`。网页在保存设置、启用扩展、启动或重启服务时都读取这份规则。
+
+```json
+{
+  "address": "bind",
+  "authentication": "verify",
+  "password": "phrase",
+  "minimumBytes": 8,
+  "remote": ["broker", "cloud"],
+  "requireAuthentication": {"default": "Enable authentication for remote access.", "zh": "远程访问需要启用鉴权。"},
+  "requirePassword": {"default": "Enter a password of 8–64 bytes.", "zh": "请输入 8–64 字节的密码。"}
+}
+```
+
+将可写的布尔设置 `service_enabled` 和规则引用的全部设置放入布局。本例中 `bind` 是格式为 `network-address` 的字符串，`verify` 是独立的布尔开关。将 `phrase` 声明为格式为 `password` 的字符串，设置 `maxLength: 64`，并将 `/phrase` 加入 `secret_fields`。密码长度按 UTF-8 字节计算。可选的 `remote` 列出额外的远程访问途径。即使监听回环地址，只要其中有值为真的布尔项或非空白字符串，仍算远程访问。仅监听回环地址且没有其他远程途径时才可关闭鉴权。
+
+提示文本需要非空的 `default` 和翻译，每条最多 512 个 UTF-16 码元。可选的 `addressNotice` 格式相同，显示在非回环地址下方。用 `onekvm-ext check` 的 `--payload-root` 参数核对安装文件和引用。服务在监听前也必须执行相同的校验，覆盖从网页以外启动的情况。
+
 ### 屏幕显示应用
 
 屏幕显示提供方接受版本 1 的 `screen-display.app`。此例允许应用调用所属扩展已声明的 `status` 方法并修改其设置。
