@@ -6,6 +6,7 @@ Run from the repository root: make test
 import base64
 import filecmp
 import gzip
+import hashlib
 import importlib.machinery
 import importlib.util
 import io
@@ -180,6 +181,16 @@ class ScaffoldTests(unittest.TestCase):
             if relative == "LICENSE":
                 strip = lambda text: [line for line in text.splitlines() if not line.startswith("Copyright")]
                 self.assertEqual(strip((target / relative).read_text()), strip((example / relative).read_text()))
+                continue
+            if relative.endswith(".bb"):
+                # The generated copyright year also changes the recipe's license checksum.
+                def recipe(root):
+                    checksum = hashlib.md5((root / "LICENSE").read_bytes()).hexdigest()
+                    text = (root / relative).read_text()
+                    self.assertIn(f"file://LICENSE;md5={checksum}", text)
+                    return text.replace(checksum, "@LICENSE_MD5@")
+
+                self.assertEqual(recipe(target), recipe(example), relative)
                 continue
             self.assertTrue(filecmp.cmp(target / relative, example / relative, shallow=False), relative)
 
