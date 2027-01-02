@@ -252,12 +252,13 @@ def build_makefile(options: argparse.Namespace) -> str:
     ]
     if options.vite:
         lines += [
-            "# Build the page with Node.js and npm when its sources change.",
-            "node_modules/.package-lock.json: package.json package-lock.json",
-            "\tnpm ci --no-audit --no-fund",
+            "# Reinstall only when the dependency inputs change.",
+            "node_modules/.pnpm-installed: package.json pnpm-lock.yaml",
+            "\tpnpm install --frozen-lockfile",
+            "\ttouch $@",
             "",
-            "web/dist/page.js: node_modules/.package-lock.json vite.config.js $(shell find web/src -type f)",
-            "\tnpm run build:web",
+            "web/dist/page.js: node_modules/.pnpm-installed vite.config.js $(shell find web/src -type f)",
+            "\tpnpm run build:web",
             "",
         ]
     lines += [
@@ -272,7 +273,7 @@ def build_recipe(options: argparse.Namespace, license_md5: str, repository: str)
     inherit = "onekvm-extension" + (" onekvm-web" if options.vite else "") + (" onekvm-screen-app" if options.screen_app else "")
     web_build = "    onekvm_web_build\n" if options.vite else ""
     web_dist = " WEB_DIST=${ONEKVM_WEB_BUILD_DIR}/web/dist" if options.vite else ""
-    web_note = "\n# onekvm_web_build builds the page from package-lock.json in a copy of the sources." if options.vite else ""
+    web_note = "\n# onekvm_web_build builds the page from pnpm-lock.yaml in a copy of the sources." if options.vite else ""
     homepage = f'HOMEPAGE = "{options.homepage}"\n' if options.homepage else ""
     return f'''SUMMARY = "{options.name} OneKVM extension"
 {homepage}LICENSE = "MIT"
@@ -344,7 +345,7 @@ def build_readme(options: argparse.Namespace, repository: str) -> str:
         build_intro = (
             "\nThis extension has no compiled code, so one package installs on every OneKVM\n"
             "machine. Build it without the OneKVM build environment"
-            + (" (building the page needs\nNode.js 20 or 22+ and npm)" if options.vite else "") + ":\n\n"
+            + (" (building the page needs\nNode.js 20 or 22+ and pnpm)" if options.vite else "") + ":\n\n"
             "```sh\n../onekvm-extension-devkit/tools/onekvm-ext pack .\n```\n\n"
             "The command prints the path of the IPK in `build/`. Once you add native code\n"
             "or a screen App, build with `onekvm-distro` instead.\n")
@@ -437,9 +438,13 @@ def command_new(options: argparse.Namespace) -> None:
         parts["screen-app"] = "screen-app"
     for part, destination in parts.items():
         root = TEMPLATES / part
-        for source in sorted(path for path in root.rglob("*") if path.is_file()):
-            relative = os.path.normpath(Path(destination) / source.relative_to(root))
-            files[render(relative, values)] = render(source.read_text(), values).encode()
+        for directory, subdirs, names in os.walk(root):
+            # A local template build must not leak dependencies or bundles into new projects.
+            subdirs[:] = [name for name in subdirs if name not in ("node_modules", "dist")]
+            for name in names:
+                source = Path(directory) / name
+                relative = os.path.normpath(Path(destination) / source.relative_to(root))
+                files[render(relative, values)] = render(source.read_text(), values).encode()
     if options.screen_app:
         files["screen-app/src/logo.png"] = launcher_logo()
     license_md5 = hashlib.md5(files["LICENSE"]).hexdigest()
@@ -565,8 +570,8 @@ def command_check(options: argparse.Namespace) -> None:
     if not found:
         problems.append("no recipe in oe-recipes/recipes-*/*/*.bb")
     web_build = (directory / "package.json").is_file()
-    if web_build and not any((directory / name).is_file() for name in ("package-lock.json", "pnpm-lock.yaml")):
-        problems.append("package.json needs a committed package-lock.json or pnpm-lock.yaml")
+    if web_build and not (directory / "pnpm-lock.yaml").is_file():
+        problems.append("package.json needs a committed pnpm-lock.yaml")
     license_file = directory / "LICENSE"
     official_samba = False
     for recipe in found:
@@ -806,8 +811,11 @@ def command_pack(options: argparse.Namespace) -> None:
     version = options.version or makefile_version(directory)
     if not version:
         fail("set VERSION ?= in the Makefile or pass --version")
-    if (directory / "package.json").is_file() and shutil.which("npm") is None:
-        fail("this extension builds its web page with npm; install Node.js 20 or 22+")
+    if (directory / "package.json").is_file():
+        if not (directory / "pnpm-lock.yaml").is_file():
+            fail("package.json needs a committed pnpm-lock.yaml")
+        if shutil.which("pnpm") is None:
+            fail("building this web page requires Node.js 20 or 22+ and pnpm")
     if shutil.which("gpg") is None:
         fail("signing packages needs GnuPG; install gpg")
     prefix = f"data/onekvm/apps/{ident}/{version}"
@@ -1806,7 +1814,7 @@ def main() -> None:
     new.add_argument("--name-zh-tw", help="Traditional Chinese display name")
     new.add_argument("--backend", choices=("sh", "c"), default="sh", help="method implementation (default: sh)")
     new.add_argument("--vite", action="store_true",
-                     help="write the web page as Vue single-file components built with Vite (needs Node.js and npm)")
+                     help="write the web page as Vue single-file components built with Vite (needs Node.js and pnpm)")
     new.add_argument("--screen-app", action="store_true", help="add an App for devices with a screen")
     new.add_argument("--author", help="author shown in the manifest and LICENSE")
     new.add_argument("--homepage", help="project URL shown in the manifest")

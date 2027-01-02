@@ -16,9 +16,10 @@
 | Web 页面 | 写法 | 主机工具 |
 | --- | --- | --- |
 | `onekvm-ext new` | `web/page.js`：用 Web 界面提供的 Vue 和 Naive UI 编写 Vue 3 渲染函数，无需构建 | Python 3.10+、Git、GNU Make、GnuPG、SSH 客户端 |
-| `onekvm-ext new --vite` | `web/src/*.vue`：Vue 3 单文件组件，由 Vite 构建为 `web/dist/page.js` | 同上，另需 Node.js 20 或 22+ 及 npm |
+| `onekvm-ext new --vite` | `web/src/*.vue`：Vue 3 单文件组件，由 Vite 构建为 `web/dist/page.js` | 同上，另需 Node.js 20 或 22+ 及 pnpm |
 
-使用 Vite 的页面在源码变化时由 `make install` 运行 `npm ci` 和 `npm run build:web` 构建；
+使用 Vite 时，首次构建或 `package.json`、`pnpm-lock.yaml` 变化后，`make install` 会运行
+`pnpm install --frozen-lockfile`。源码或依赖变化后会运行 `pnpm run build:web`。
 OE 配方则用 `onekvm-web` 类构建页面。页面可以使用的内容见[运行时](runtime.md#vue-单文件组件)。
 
 ## 主机
@@ -139,7 +140,7 @@ do_install() {
 保留 `-C ${S}`，因为工作树构建在单独的目录中编译。
 使用环境中的 `$(CC)`、`$(CFLAGS)` 和 `$(LDFLAGS)`，NanoKVM 构建会通过这些变量传入
 C906 处理器核心所需的 `-mno-fence-tso`（见[运行时](runtime.md#nanokvm-原生代码)）。
-使用 CMake、Rust、Go 或 npm 构建时，见[运行时](runtime.md#构建与安装)。
+使用 CMake、Rust、Go 或 pnpm 构建时，见[运行时](runtime.md#构建与安装)。
 
 ## 常见问题
 

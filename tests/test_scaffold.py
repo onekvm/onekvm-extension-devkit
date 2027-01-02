@@ -6,6 +6,7 @@ Run from the repository root: make test
 import base64
 import filecmp
 import gzip
+import hashlib
 import importlib.machinery
 import importlib.util
 import io
@@ -181,6 +182,16 @@ class ScaffoldTests(unittest.TestCase):
                 strip = lambda text: [line for line in text.splitlines() if not line.startswith("Copyright")]
                 self.assertEqual(strip((target / relative).read_text()), strip((example / relative).read_text()))
                 continue
+            if relative.endswith(".bb"):
+                # The generated copyright year also changes the recipe's license checksum.
+                def recipe(root):
+                    checksum = hashlib.md5((root / "LICENSE").read_bytes()).hexdigest()
+                    text = (root / relative).read_text()
+                    self.assertIn(f"file://LICENSE;md5={checksum}", text)
+                    return text.replace(checksum, "@LICENSE_MD5@")
+
+                self.assertEqual(recipe(target), recipe(example), relative)
+                continue
             self.assertTrue(filecmp.cmp(target / relative, example / relative, shallow=False), relative)
 
     def test_register_writes_and_replaces_the_local_lock_line(self):
@@ -345,32 +356,35 @@ class ScaffoldTests(unittest.TestCase):
             self.assertIn("native programs", result.stderr)
         self.assertFalse((self.directory / "out").exists())
 
-    def fake_npm(self):
-        """An npm that builds web/dist/page.js from web/src/main.js without downloading anything."""
-        bin_dir = self.directory / "fake-npm"
+    def fake_pnpm(self):
+        """Build web/dist/page.js from web/src/main.js without downloading dependencies."""
+        bin_dir = self.directory / "fake-pnpm"
         bin_dir.mkdir(exist_ok=True)
-        npm = bin_dir / "npm"
-        npm.write_text('#!/bin/sh\necho "$*" >>"$NPM_CALLS"\n'
-                       'case "$1" in\n'
-                       '  ci) mkdir -p node_modules && : >node_modules/.package-lock.json ;;\n'
-                       '  run) mkdir -p web/dist && cp web/src/main.js web/dist/page.js ;;\n'
-                       'esac\n')
-        npm.chmod(0o755)
-        calls = self.directory / "npm-calls"
-        return {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "NPM_CALLS": str(calls)}, calls
+        pnpm = bin_dir / "pnpm"
+        pnpm.write_text('#!/bin/sh\necho "$*" >>"$PNPM_CALLS"\n'
+                        'case "$*" in\n'
+                        '  "install --frozen-lockfile") test -f pnpm-lock.yaml && mkdir -p node_modules ;;\n'
+                        '  "run build:web") mkdir -p web/dist && cp web/src/main.js web/dist/page.js ;;\n'
+                        '  *) exit 1 ;;\n'
+                        'esac\n')
+        pnpm.chmod(0o755)
+        calls = self.directory / "pnpm-calls"
+        return {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "PNPM_CALLS": str(calls)}, calls
 
     @needs_gpg
     def test_vite_page_is_built_by_make_install(self):
         target = self.new("onekvm-extension-panel", "--vite")
         self.check(target)
         self.assertFalse((target / "web/page.js").exists())
-        for name in ("package.json", "package-lock.json", "vite.config.js", "web/src/main.js",
+        for name in ("package.json", "pnpm-lock.yaml", "vite.config.js", "web/src/main.js",
                      "web/src/Page.vue", "web/src/page.css"):
             self.assertTrue((target / name).is_file(), name)
-        lock = json.loads((target / "package-lock.json").read_text())
-        self.assertEqual(lock["name"], "onekvm-extension-panel")
-        self.assertTrue(all(entry["resolved"].startswith("https://registry.npmjs.org/")
-                            for path, entry in lock["packages"].items() if path))
+        package = json.loads((target / "package.json").read_text())
+        self.assertEqual(package["name"], "onekvm-extension-panel")
+        self.assertRegex(package["packageManager"], r"^pnpm@\d+\.\d+\.\d+$")
+        lock = (target / "pnpm-lock.yaml").read_text()
+        self.assertIn("resolution: {integrity: sha512-", lock)
+        self.assertNotIn("tarball:", lock)
         self.assertIn("/node_modules/", (target / ".gitignore").read_text())
         recipe = next((target / "oe-recipes").glob("recipes-*/*/*.bb")).read_text()
         self.assertIn("inherit onekvm-extension onekvm-web", recipe)
@@ -383,20 +397,40 @@ class ScaffoldTests(unittest.TestCase):
         (built / "page.js").write_text("built by the recipe")
         root, _ = self.stage(target, f"WEB_DIST={built}")
         self.assertEqual((root / "web/page.js").read_text(), "built by the recipe")
-        # pack runs make install, which builds the page with npm.
-        env, calls = self.fake_npm()
+        # pack runs make install, which builds the page with pnpm.
+        env, calls = self.fake_pnpm()
         result = run(TOOL, "pack", target, "-o", self.directory / "out", "--release", env=env)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(calls.read_text().splitlines(), ["ci --no-audit --no-fund", "run build:web"])
+        self.assertEqual(calls.read_text().splitlines(), ["install --frozen-lockfile", "run build:web"])
         tool = load_tool()
         members = tool.ar_members(Path(result.stdout.strip()).read_bytes())
         with tarfile.open(fileobj=io.BytesIO(members["data.tar.gz"])) as archive:
             page = archive.extractfile("./data/onekvm/apps/panel/0.1.0/web/page.js").read().decode()
         self.assertIn("register('panel'", page)
 
+    def test_vite_reinstalls_only_when_dependency_inputs_change(self):
+        target = self.new("onekvm-extension-panel", "--vite")
+        env, calls = self.fake_pnpm()
+
+        def build():
+            result = run("make", "-s", "web/dist/page.js", cwd=target, env=env)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            commands = calls.read_text().splitlines()
+            calls.write_text("")
+            return commands
+
+        install_and_build = ["install --frozen-lockfile", "run build:web"]
+        self.assertEqual(build(), install_and_build)
+        self.assertEqual(build(), [])
+        (target / "web/src/main.js").touch()
+        self.assertEqual(build(), ["run build:web"])
+        for name in ("package.json", "pnpm-lock.yaml"):
+            (target / name).touch()
+            self.assertEqual(build(), install_and_build)
+
     @needs_gpg
     def test_examples_without_native_code_pack(self):
-        env, _ = self.fake_npm()
+        env, _ = self.fake_pnpm()
         tool = load_tool()
         expected = {
             "static-page": ("1.0.0", {"bin/onekvm-example-static-page", "manifest.json", "web/app.js",
@@ -423,19 +457,39 @@ class ScaffoldTests(unittest.TestCase):
         example = ROOT / "examples/system-info"
         template = ROOT / "templates/web-vite"
         self.assertTrue(filecmp.cmp(example / "vite.config.js", template / "vite.config.js", shallow=False))
-        for name in ("package.json", "package-lock.json"):
+        for name in ("package.json", "pnpm-lock.yaml"):
             expected = (template / name).read_text().replace("__ID__", "example-system-info")
             self.assertEqual((example / name).read_text(), expected, name)
 
+    def test_vite_scaffold_skips_local_template_builds(self):
+        devkit = self.directory / "devkit"
+        (devkit / "tools").mkdir(parents=True)
+        shutil.copy2(TOOL, devkit / "tools")
+        shutil.copy2(ROOT / "LICENSE", devkit)
+        shutil.copytree(ROOT / "templates", devkit / "templates",
+                        ignore=shutil.ignore_patterns("node_modules", "dist"))
+        for name in ("node_modules/.pnpm/local/binary", "web/dist/page.js"):
+            artifact = devkit / "templates/web-vite" / name
+            artifact.parent.mkdir(parents=True)
+            artifact.write_bytes(b"\xff")
+        target = self.directory / "onekvm-extension-panel"
+        result = run(devkit / "tools/onekvm-ext", "new", target, "--vite", "--no-git")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue((target / "pnpm-lock.yaml").is_file())
+        self.assertFalse((target / "node_modules").exists())
+        self.assertFalse((target / "web/dist").exists())
+
     def test_check_wants_a_lockfile_and_the_web_class(self):
         target = self.new("onekvm-extension-panel", "--vite")
-        (target / "package-lock.json").unlink()
+        (target / "pnpm-lock.yaml").unlink()
+        (target / "package-lock.json").write_text("{}")
         recipe = next((target / "oe-recipes").glob("recipes-*/*/*.bb"))
         recipe.write_text(recipe.read_text().replace(" onekvm-web", ""))
         result = run(TOOL, "check", target)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("needs a committed package-lock.json", result.stderr)
+        self.assertIn("needs a committed pnpm-lock.yaml", result.stderr)
         self.assertIn("inherit onekvm-web", result.stderr)
+        self.assertIn("needs a committed pnpm-lock.yaml", self.pack(target).stderr)
 
     def test_pack_adds_the_dependencies_the_host_requires(self):
         tool = load_tool()

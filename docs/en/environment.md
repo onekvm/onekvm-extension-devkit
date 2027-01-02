@@ -20,12 +20,13 @@ build those as described below.
 | Web page | Written as | Host tools |
 | --- | --- | --- |
 | `onekvm-ext new` | `web/page.js`: Vue 3 render functions using the web UI's Vue and Naive UI; no build step | Python 3.10+, Git, GNU Make, GnuPG, an SSH client |
-| `onekvm-ext new --vite` | `web/src/*.vue`: Vue 3 single-file components that Vite builds into `web/dist/page.js` | The same, plus Node.js 20 or 22+ with npm |
+| `onekvm-ext new --vite` | `web/src/*.vue`: Vue 3 single-file components that Vite builds into `web/dist/page.js` | The same, plus Node.js 20 or 22+ with pnpm |
 
-For a Vite page, `make install` runs `npm ci` and `npm run build:web` when the
-sources change; an OE recipe builds the page with the `onekvm-web` class
-instead. [Runtime](runtime.md#vue-single-file-components) lists what a page
-can use.
+For a Vite page, `make install` runs `pnpm install --frozen-lockfile` on the
+first build and when `package.json` or `pnpm-lock.yaml` changes. It runs
+`pnpm run build:web` when the sources or dependencies change. OE uses the
+`onekvm-web` class. [Runtime](runtime.md#vue-single-file-components) lists
+what a page can use.
 
 ## Host
 
@@ -154,7 +155,7 @@ do_install() {
 Keep `-C ${S}`: a working-tree build compiles in a separate directory. Use
 `$(CC)`, `$(CFLAGS)` and `$(LDFLAGS)` from the environment; on NanoKVM they
 contain `-mno-fence-tso`, which the C906 core needs (see
-[Runtime](runtime.md#nanokvm-native-code)). For CMake, Rust, Go or npm builds
+[Runtime](runtime.md#nanokvm-native-code)). For CMake, Rust, Go or pnpm builds
 see [Runtime](runtime.md#build-and-install).
 
 ## Common problems

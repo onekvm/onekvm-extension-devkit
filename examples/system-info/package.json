@@ -1,6 +1,7 @@
 {
   "name": "onekvm-extension-example-system-info",
   "private": true,
+  "packageManager": "pnpm@10.8.0",
   "type": "module",
   "scripts": {
     "build:web": "vite build"

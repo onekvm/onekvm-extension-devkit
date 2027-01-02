@@ -142,8 +142,8 @@ them.
   they apply to the whole web UI while the page is open, so keep the
   `ext-<id>-` class prefix. `<style>` blocks in `.vue` files are not loaded
   and stop the build.
-- Commit `package-lock.json`; `npm ci` and the OE recipe install exactly
-  those versions.
+- Commit `pnpm-lock.yaml`. Both `pnpm install --frozen-lockfile` and the OE
+  recipe install the locked versions.
 
 [`examples/system-info`](../../examples/system-info) is a complete page with
 two components, a method called on a timer and a setting.
@@ -292,7 +292,7 @@ and use `configure_file(... @ONLY)` for the manifest. Rust (`inherit cargo`),
 Go and other OE classes work the same way: build with the recipe's toolchain
 and install below `${ONEKVM_EXTENSION_ROOT}`.
 
-Build npm or pnpm pages (Vite, Vue single-file components) in the recipe
+Build pages with pnpm (Vite, Vue single-file components) in the recipe
 instead of committing their output: `inherit onekvm-web`, call
 `onekvm_web_build` at the start of `do_compile`, and point the install target
 at `${ONEKVM_WEB_BUILD_DIR}/<output directory>`. Commit the lockfile and

@@ -125,7 +125,7 @@ onekvm-extension-<id>/
 - Naive UI 全部可用。
 - 样式写在 `web/src/page.css` 中，由 `main.js` 传给 `register`。页面打开期间这些样式作用于整个 Web 界面，
   请保留 `ext-<id>-` 类名前缀。`.vue` 文件中的 `<style>` 块不会加载，并且会使构建失败。
-- 提交 `package-lock.json`，`npm ci` 和 OE 配方都会安装其中锁定的版本。
+- 提交 `pnpm-lock.yaml`，`pnpm install --frozen-lockfile` 和 OE 配方都会安装其中锁定的版本。
 
 [`examples/system-info`](../../examples/system-info) 是一个完整的页面，包含两个组件、一个定时调用的方法和一项设置。
 
@@ -263,7 +263,7 @@ EXTRA_OECMAKE += " \
 用 `configure_file(... @ONLY)` 生成清单。Rust（`inherit cargo`）、Go 和其他 OE 构建类的用法相同，
 使用配方的工具链构建，并安装到 `${ONEKVM_EXTENSION_ROOT}` 下。
 
-使用 npm 或 pnpm 构建页面（Vite、Vue 单文件组件）时，在配方中 `inherit onekvm-web`，在 `do_compile` 开头调用
+使用 pnpm 构建页面（Vite、Vue 单文件组件）时，在配方中 `inherit onekvm-web`，在 `do_compile` 开头调用
 `onekvm_web_build`，并让安装目标从 `${ONEKVM_WEB_BUILD_DIR}/<output directory>` 读取产物。
 提交锁文件，让 Git 忽略构建产物。`ONEKVM_WEB_SCRIPT` 指定要运行的软件包脚本，默认为 `build:web`。
 
