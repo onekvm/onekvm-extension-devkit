@@ -1,2 +1,4 @@
 __pycache__/
 /examples/*/build/
+/templates/web-vite/node_modules/
+/templates/web-vite/web/dist/

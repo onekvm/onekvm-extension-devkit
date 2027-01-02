@@ -55,7 +55,7 @@ on NanoKVM they carry `-mno-fence-tso`, because the C906 traps on each
 `fence.tso` (see `docs/en/runtime.md`). `tools/onekvm-ext new` writes a complete
 recipe; the component lock supplies the source URL and commit.
 
-Build npm or pnpm pages (Vite, Vue single-file components) in the recipe
+Build pages with pnpm (Vite, Vue single-file components) in the recipe
 instead of committing their output: `inherit onekvm-web`, call
 `onekvm_web_build` at the start of `do_compile`, and point the install target
 at `${ONEKVM_WEB_BUILD_DIR}/<output directory>`, for example with a `WEB_DIST`

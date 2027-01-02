@@ -26,8 +26,9 @@ It runs the repository's `make install`, validates the manifest, drops
 `architecture`, prints the path of one `Architecture: all` IPK that installs
 on every machine and signs it with the user's key (`<ipk>.asc`; GnuPG is
 required, the key is created on first use). A Vite page (`new --vite`) also
-needs Node.js 20 or 22+ and npm: `make install` runs `npm ci` and
-`npm run build:web`. It refuses native programs (ELF files), screen
+needs Node.js 20 or 22+ and pnpm. `make install` runs
+`pnpm install --frozen-lockfile` and `pnpm run build:web`.
+`pack` refuses native programs (ELF files), screen
 App/widget/home contributions and runtime images; those need the workspace
 below. Without `--release` the package version gets `.local<UTC time in ms>`.
 

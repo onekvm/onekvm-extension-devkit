@@ -23,12 +23,13 @@ install: all $(WEB_DIST)/page.js
 		manifest.json.in >$(DESTDIR)$(PREFIX)/manifest.json
 	chmod 0644 $(DESTDIR)$(PREFIX)/manifest.json
 
-# Build the page with Node.js and npm when its sources change.
-node_modules/.package-lock.json: package.json package-lock.json
-	npm ci --no-audit --no-fund
+# Reinstall only when the dependency inputs change.
+node_modules/.pnpm-installed: package.json pnpm-lock.yaml
+	pnpm install --frozen-lockfile
+	touch $@
 
-web/dist/page.js: node_modules/.package-lock.json vite.config.js $(shell find web/src -type f)
-	npm run build:web
+web/dist/page.js: node_modules/.pnpm-installed vite.config.js $(shell find web/src -type f)
+	pnpm run build:web
 
 clean:
 	$(RM) -r web/dist

@@ -15,7 +15,7 @@ Vite; the commands are a shell script. It needs no `onekvm-distro`:
 | `web/src/StatTile.vue` | A second component: one figure with an optional usage bar |
 | `web/src/page.css` | Page styles, prefixed with `ext-example-system-info-` |
 | `web/src/main.js` | Registers the page with the web UI |
-| `package.json`, `package-lock.json`, `vite.config.js` | Vite build of `web/src` into `web/dist/page.js` |
+| `package.json`, `pnpm-lock.yaml`, `vite.config.js` | Vite build of `web/src` into `web/dist/page.js` |
 | `Makefile` | `test` and `install`; `install` builds the page first |
 
 Vue and Naive UI come from the web UI and are not bundled. The build stops on
@@ -25,7 +25,7 @@ Vue functions the web UI does not provide, such as `renderSlot` from a
 
 ## Try it on your device
 
-Needs Node.js 20 or 22+, npm and GnuPG. From the devkit checkout:
+Needs Node.js 20 or 22+, pnpm and GnuPG. From the devkit checkout:
 
 ```sh
 make -C examples/system-info test
